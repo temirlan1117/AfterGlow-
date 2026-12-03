@@ -1,27 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class AfterGlowApp extends StatelessWidget {
+import 'core/router/app_router.dart';
+import 'core/theme/app_theme.dart';
+import 'features/settings/theme_controller.dart';
+
+class AfterGlowApp extends ConsumerWidget {
   const AfterGlowApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return const MaterialApp(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(
+      themeControllerProvider.select((value) => value.mode),
+    );
+    return MaterialApp.router(
       title: 'AfterGlow',
+      locale: const Locale('ru'),
+      supportedLocales: const [Locale('ru')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
-      home: Scaffold(
-        body: SafeArea(
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('AfterGlow'),
-                SizedBox(height: 8),
-                Text('Планировщик фотопрогулок на закате'),
-              ],
-            ),
-          ),
-        ),
-      ),
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: mode,
+      routerConfig: ref.watch(appRouterProvider),
     );
   }
 }
