@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/forecast/forecast_screen.dart';
+import '../../features/forecast/evening_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/trips/trips_screen.dart';
 
@@ -18,6 +19,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/forecast',
                 builder: (context, state) => const ForecastScreen(),
+                routes: [
+                  GoRoute(
+                    path: ':city/:date',
+                    builder: (context, state) => EveningScreen(
+                      cityCode: state.pathParameters['city']!,
+                      date: state.pathParameters['date']!,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

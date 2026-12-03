@@ -1,33 +1,101 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-class ForecastScreen extends StatelessWidget {
+import '../../data/models/city.dart';
+import '../../data/models/forecast_evening.dart';
+import 'forecast_controller.dart';
+import 'forecast_widgets.dart';
+
+class ForecastScreen extends ConsumerWidget {
   const ForecastScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final city = ref.watch(selectedCityProvider);
+    final state = ref.watch(forecastControllerProvider(city));
+    final evenings = state.snapshot?.evenings ?? <ForecastEvening>[];
+    Future<void> refresh() =>
+        ref.read(forecastControllerProvider(city).notifier).refresh();
     return Scaffold(
-      appBar: AppBar(title: const Text('Прогноз')),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          Icon(Icons.wb_twilight, size: 72, color: theme.colorScheme.primary),
-          const SizedBox(height: 24),
-          Text('Поймайте вечерний свет', style: theme.textTheme.headlineMedium),
-          const SizedBox(height: 12),
-          const Text(
-            'Планируйте фотопрогулки на закате в Бишкеке, Оше и Караколе.',
-          ),
-          const SizedBox(height: 24),
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(20),
-              child: Text(
-                'Прогноз погоды появится на следующем этапе разработки.',
-              ),
-            ),
+      appBar: AppBar(
+        title: const Text('Прогноз'),
+        actions: [
+          IconButton(
+            onPressed: state.isLoading ? null : refresh,
+            tooltip: 'Обновить прогноз',
+            icon: const Icon(Icons.refresh),
           ),
         ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: refresh,
+        child: ListView.builder(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(24),
+          itemCount: evenings.length + 1,
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Поймайте вечерний свет',
+                    style: theme.textTheme.headlineMedium,
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<City>(
+                    key: ValueKey(city),
+                    initialValue: city,
+                    decoration: const InputDecoration(
+                      labelText: 'Город',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      for (final item in City.values)
+                        DropdownMenuItem(value: item, child: Text(item.label)),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        ref.read(selectedCityProvider.notifier).select(value);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  const Text('Ближайшие вечера · прогноз до трёх дней'),
+                  const SizedBox(height: 12),
+                  ForecastStatus(state: state, onRetry: refresh),
+                  if (state.snapshot != null && evenings.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24),
+                      child: Text(
+                        'В доступном прогнозе больше нет предстоящих закатов. Обновите прогноз позже или выберите другой город.',
+                      ),
+                    ),
+                ],
+              );
+            }
+            final evening = evenings[index - 1];
+            return Card(
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                contentPadding: const EdgeInsets.all(16),
+                leading: WeatherIcon(evening: evening),
+                title: Text(
+                  '${dateLabel(evening.localDate)} · закат ${clockLabel(evening.localSunset)}',
+                ),
+                subtitle: Text(
+                  'Облачность: ${evening.cloudPct} %\nВероятность дождя: ${evening.rainPct} %',
+                ),
+                isThreeLine: true,
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () =>
+                    context.go('/forecast/${city.name}/${evening.localDate}'),
+              ),
+            );
+          },
+        ),
       ),
     );
   }

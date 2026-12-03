@@ -1,0 +1,91 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../data/models/city.dart';
+import '../../data/models/forecast_evening.dart';
+import 'forecast_controller.dart';
+import 'forecast_widgets.dart';
+
+class EveningScreen extends ConsumerWidget {
+  const EveningScreen({super.key, required this.cityCode, required this.date});
+  final String cityCode;
+  final String date;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final city = City.fromCode(cityCode);
+    if (city == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Вечер')),
+        body: const Center(
+          child: Text('Город не найден. Вернитесь к прогнозу.'),
+        ),
+      );
+    }
+    final state = ref.watch(forecastControllerProvider(city));
+    ForecastEvening? evening;
+    for (final item in state.snapshot?.evenings ?? <ForecastEvening>[]) {
+      if (item.localDate == date) evening = item;
+    }
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(city.label)),
+      body: ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          ForecastStatus(
+            state: state,
+            onRetry: () =>
+                ref.read(forecastControllerProvider(city).notifier).refresh(),
+          ),
+          if (evening != null) ...[
+            Text(
+              dateLabel(evening.localDate),
+              style: theme.textTheme.headlineMedium,
+            ),
+            const SizedBox(height: 24),
+            WeatherIcon(evening: evening),
+            const SizedBox(height: 16),
+            Text(
+              'Закат в ${clockLabel(evening.localSunset)}',
+              style: theme.textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 8),
+            Text(evening.condition),
+            const SizedBox(height: 24),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Облачность: ${evening.cloudPct} %',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Вероятность дождя: ${evening.rainPct} %',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Показатели за ${clockLabel(evening.localForecastHour)} — ближайший прогнозный час к закату.',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text('Время указано для города ${city.label} (${evening.zoneId}).'),
+          ] else if (!state.isLoading && state.snapshot != null) ...[
+            const SizedBox(height: 24),
+            const Text(
+              'Этот вечер больше недоступен. Вернитесь к списку и выберите другой день.',
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
