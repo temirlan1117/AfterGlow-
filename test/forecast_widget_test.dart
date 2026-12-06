@@ -1,11 +1,15 @@
 import 'dart:async';
 
 import 'package:afterglow/app.dart';
+import 'package:afterglow/data/local/app_database.dart';
 import 'package:afterglow/data/models/city.dart';
 import 'package:afterglow/data/models/forecast_evening.dart';
 import 'package:afterglow/data/repositories/forecast_repository.dart';
+import 'package:afterglow/data/repositories/local_forecast_repository.dart';
 import 'package:afterglow/data/repositories/settings_repository.dart';
 import 'package:afterglow/di/forecast_providers.dart';
+import 'package:afterglow/di/database_providers.dart';
+import 'package:drift/native.dart';
 import 'package:afterglow/di/settings_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,14 +17,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tz;
 
+import 'support/widget_harness.dart';
+
+late AppDatabase testDatabase;
+
 class FakeForecastRepository implements ForecastRepository {
+  int calls = 0;
   Future<ForecastSnapshot> Function(City city) response = (city) async =>
       snapshot(city);
   @override
-  Future<ForecastSnapshot> fetch(City city) => response(city);
+  Future<ForecastSnapshot> fetch(City city) {
+    calls++;
+    return response(city);
+  }
 }
 
-ForecastSnapshot snapshot(City city) => ForecastSnapshot(
+ForecastSnapshot snapshot(City city, {int cloud = 25}) => ForecastSnapshot(
   fetchedAtUtc: DateTime.utc(2026, 12, 3, 10),
   evenings: [
     ForecastEvening(
@@ -29,7 +41,7 @@ ForecastSnapshot snapshot(City city) => ForecastSnapshot(
       zoneId: 'Asia/Bishkek',
       sunsetAtUtc: DateTime.utc(2026, 12, 4, 11, 40),
       forecastHourUtc: DateTime.utc(2026, 12, 4, 12),
-      cloudPct: 25,
+      cloudPct: cloud,
       rainPct: 10,
       iconUrl: '',
       condition: 'Переменная облачность',
@@ -50,6 +62,8 @@ Future<void> startApp(
           SettingsRepository(preferences),
         ),
         forecastRepositoryProvider.overrideWithValue(repository),
+        appDatabaseProvider.overrideWithValue(testDatabase),
+        clockProvider.overrideWithValue(() => DateTime.utc(2026, 12, 3)),
       ],
       child: const AfterGlowApp(),
     ),
@@ -59,31 +73,61 @@ Future<void> startApp(
 
 void main() {
   setUpAll(tz.initializeTimeZones);
+  setUp(() => testDatabase = AppDatabase.withExecutor(NativeDatabase.memory()));
+  tearDown(() => testDatabase.close());
 
-  testWidgets('Loading, failure and retry lead to evening details and back', (
+  testAppWidgets('Cached list and detail open without calling unavailable API', (
     tester,
   ) async {
-    final repository = FakeForecastRepository();
-    final pending = Completer<ForecastSnapshot>();
-    repository.response = (_) => pending.future;
+    final local = LocalForecastRepository(testDatabase);
+    await tester.runAsync(
+      () => local.replaceCity(City.bishkek, snapshot(City.bishkek)),
+    );
+    final repository = FakeForecastRepository()
+      ..response = (_) async => throw const ForecastFailure('Нет подключения');
     await startApp(tester, repository);
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
-    pending.completeError(const ForecastFailure('Нет подключения'));
     await tester.pumpAndSettle();
-    expect(find.text('Нет подключения'), findsOneWidget);
-    repository.response = (city) async => snapshot(city);
-    await tester.tap(find.text('Повторить'));
-    await tester.pumpAndSettle();
+    expect(repository.calls, 0);
+    expect(find.text('4 декабря · закат 17:40'), findsOneWidget);
     await tester.tap(find.text('4 декабря · закат 17:40'));
     await tester.pumpAndSettle();
     expect(find.text('Закат в 17:40'), findsOneWidget);
-    expect(find.textContaining('Показатели за 18:00'), findsOneWidget);
-    await tester.binding.handlePopRoute();
+    expect(find.text('Облачность: 25 %'), findsOneWidget);
+
+    // A database write, without refreshing the controller, updates the screen.
+    await tester.runAsync(
+      () => local.replaceCity(City.bishkek, snapshot(City.bishkek, cloud: 61)),
+    );
     await tester.pumpAndSettle();
-    expect(find.text('4 декабря · закат 17:40'), findsOneWidget);
+    expect(find.text('Облачность: 61 %'), findsOneWidget);
+    expect(repository.calls, 0);
   });
 
-  testWidgets('Failed refresh keeps existing forecast and received time', (
+  testAppWidgets(
+    'Loading, failure and retry lead to evening details and back',
+    (tester) async {
+      final repository = FakeForecastRepository();
+      final pending = Completer<ForecastSnapshot>();
+      repository.response = (_) => pending.future;
+      await startApp(tester, repository);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      pending.completeError(const ForecastFailure('Нет подключения'));
+      await tester.pumpAndSettle();
+      expect(find.text('Нет подключения'), findsOneWidget);
+      repository.response = (city) async => snapshot(city);
+      await tester.tap(find.text('Повторить'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('4 декабря · закат 17:40'));
+      await tester.pumpAndSettle();
+      expect(find.text('Закат в 17:40'), findsOneWidget);
+      expect(find.textContaining('Показатели за 18:00'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('4 декабря · закат 17:40'), findsOneWidget);
+    },
+  );
+
+  testAppWidgets('Failed refresh keeps existing forecast and received time', (
     tester,
   ) async {
     final repository = FakeForecastRepository();
@@ -98,7 +142,7 @@ void main() {
     expect(find.textContaining('Получено:'), findsOneWidget);
   });
 
-  testWidgets('Empty response shows guidance without weather cards', (
+  testAppWidgets('Empty response shows guidance without weather cards', (
     tester,
   ) async {
     final repository = FakeForecastRepository();
@@ -113,23 +157,29 @@ void main() {
     expect(find.text('4 декабря · закат 17:40'), findsNothing);
   });
 
-  testWidgets('Late request for previous city cannot overwrite selected city', (
-    tester,
-  ) async {
-    final repository = FakeForecastRepository();
-    final bishkek = Completer<ForecastSnapshot>();
-    repository.response = (city) =>
-        city == City.bishkek ? bishkek.future : Future.value(snapshot(city));
-    await startApp(tester, repository);
-    await tester.tap(find.byType(DropdownButtonFormField<City>));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('Ош').last);
-    await tester.pumpAndSettle();
-    bishkek.complete(snapshot(City.bishkek));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('4 декабря · закат 17:40'));
-    await tester.pumpAndSettle();
-    expect(find.text('Ош'), findsOneWidget);
-    expect(find.textContaining('для города Ош'), findsOneWidget);
-  });
+  testAppWidgets(
+    'Late request for previous city cannot overwrite selected city',
+    (tester) async {
+      final repository = FakeForecastRepository();
+      final bishkek = Completer<ForecastSnapshot>();
+      repository.response = (city) =>
+          city == City.bishkek ? bishkek.future : Future.value(snapshot(city));
+      await startApp(tester, repository);
+      await tester.tap(find.byType(DropdownButtonFormField<City>));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Ош').last);
+      await tester.pumpAndSettle();
+      bishkek.complete(snapshot(City.bishkek));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('4 декабря · закат 17:40'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ош'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.textContaining('для города Ош'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.textContaining('для города Ош'), findsOneWidget);
+    },
+  );
 }

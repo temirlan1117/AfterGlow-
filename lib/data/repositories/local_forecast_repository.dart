@@ -76,6 +76,24 @@ class LocalForecastRepository {
     });
   }
 
+  /// Reconcile one successful API response atomically. Failed requests never
+  /// reach this method. Other cities and photo trips are unaffected.
+  Future<void> replaceCity(City city, ForecastSnapshot snapshot) async {
+    await _database.transaction(() async {
+      await upsert(city, snapshot);
+      final dates = snapshot.evenings
+          .map((evening) => evening.localDate)
+          .toList();
+      await (_database.delete(_database.forecastEvenings)..where((table) {
+            final sameCity = table.cityCode.equals(city.name);
+            return dates.isEmpty
+                ? sameCity
+                : sameCity & table.localDate.isNotIn(dates);
+          }))
+          .go();
+    });
+  }
+
   CachedForecastEvening _fromRow(ForecastEveningRow row) =>
       CachedForecastEvening(
         fetchedAtUtc: row.fetchedAtUtc,

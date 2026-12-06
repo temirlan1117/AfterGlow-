@@ -1,4 +1,7 @@
 import 'package:afterglow/app.dart';
+import 'package:afterglow/data/local/app_database.dart';
+import 'package:afterglow/di/database_providers.dart';
+import 'package:drift/native.dart';
 import 'package:afterglow/data/repositories/settings_repository.dart';
 import 'package:afterglow/di/settings_providers.dart';
 import 'package:flutter/material.dart';
@@ -6,11 +9,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/widget_harness.dart';
+
+late AppDatabase testDatabase;
+
 Future<void> pumpApp(WidgetTester tester) async {
   final preferences = await SharedPreferences.getInstance();
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        appDatabaseProvider.overrideWithValue(testDatabase),
         settingsRepositoryProvider.overrideWithValue(
           SettingsRepository(preferences),
         ),
@@ -32,9 +40,13 @@ Brightness appBrightness(WidgetTester tester) =>
     Theme.of(tester.element(find.byType(NavigationBar))).brightness;
 
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    testDatabase = AppDatabase.withExecutor(NativeDatabase.memory());
+  });
+  tearDown(() => testDatabase.close());
 
-  testWidgets('Tabs preserve nested settings route and back pops it', (
+  testAppWidgets('Tabs preserve nested settings route and back pops it', (
     tester,
   ) async {
     await pumpApp(tester);
@@ -58,7 +70,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Theme changes immediately and is restored with a fresh app', (
+  testAppWidgets('Theme changes immediately and is restored with a fresh app', (
     tester,
   ) async {
     await pumpApp(tester);
@@ -83,7 +95,7 @@ void main() {
     expect(appBrightness(tester), Brightness.light);
   });
 
-  testWidgets('System theme follows device brightness', (tester) async {
+  testAppWidgets('System theme follows device brightness', (tester) async {
     final platform = tester.binding.platformDispatcher;
     addTearDown(platform.clearPlatformBrightnessTestValue);
     platform.platformBrightnessTestValue = Brightness.light;

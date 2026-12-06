@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config/app_config.dart';
 import '../data/remote/weather_api.dart';
 import '../data/repositories/forecast_repository.dart';
+import '../data/repositories/offline_forecast_repository.dart';
+import 'database_providers.dart';
 
 final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
@@ -25,5 +27,14 @@ final forecastRepositoryProvider = Provider<ForecastRepository>((ref) {
     ref.watch(weatherApiProvider),
     apiKey: AppConfig.weatherApiKey,
     now: ref.watch(clockProvider),
+  );
+});
+
+final offlineForecastRepositoryProvider = Provider<OfflineForecastRepository>((
+  ref,
+) {
+  return OfflineForecastRepository(
+    remote: ref.watch(forecastRepositoryProvider),
+    local: ref.watch(localForecastRepositoryProvider),
   );
 });

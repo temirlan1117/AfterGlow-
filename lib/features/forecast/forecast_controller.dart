@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models/city.dart';
@@ -16,9 +18,16 @@ class SelectedCity extends Notifier<City> {
 }
 
 class ForecastState {
-  const ForecastState({this.snapshot, this.isLoading = false, this.error});
+  const ForecastState({
+    this.snapshot,
+    this.isReading = false,
+    this.isRefreshing = false,
+    this.error,
+  });
   final ForecastSnapshot? snapshot;
-  final bool isLoading;
+  final bool isReading;
+  final bool isRefreshing;
+  bool get isLoading => isReading || isRefreshing;
   final String? error;
 }
 
@@ -33,21 +42,62 @@ class ForecastController extends Notifier<ForecastState> {
 
   @override
   ForecastState build() {
-    Future.microtask(refresh);
-    return const ForecastState();
+    final repository = ref.read(offlineForecastRepositoryProvider);
+    final now = ref.read(clockProvider);
+    StreamSubscription<ForecastSnapshot?>? subscription;
+    var firstRead = true;
+    Future.microtask(() {
+      if (!ref.mounted) return;
+      subscription = repository
+          .watchCity(city)
+          .listen(
+            (snapshot) {
+              if (!ref.mounted) return;
+              final initial = firstRead;
+              firstRead = false;
+              state = ForecastState(
+                snapshot: snapshot == null
+                    ? null
+                    : ForecastSnapshot(
+                        evenings: snapshot.evenings
+                            .where(
+                              (evening) => evening.sunsetAtUtc.isAfter(now()),
+                            )
+                            .toList(),
+                        fetchedAtUtc: snapshot.fetchedAtUtc,
+                      ),
+                isRefreshing: state.isRefreshing,
+                error: state.error,
+              );
+              // Cached startup works without a key or network. Only an uncached city
+              // loads automatically; subsequent refreshes are explicitly requested.
+              if (initial && snapshot == null) unawaited(refresh());
+            },
+            onError: (Object error, StackTrace stack) {
+              if (!ref.mounted) return;
+              firstRead = false;
+              state = ForecastState(
+                snapshot: state.snapshot,
+                isRefreshing: state.isRefreshing,
+                error: 'Не удалось прочитать сохранённый прогноз. Попробуйте ещё раз.',
+              );
+            },
+          );
+    });
+    ref.onDispose(() => unawaited(subscription?.cancel()));
+    return const ForecastState(isReading: true);
   }
 
   Future<void> refresh() async {
     if (!ref.mounted || state.isLoading) return;
-    final previous = state.snapshot;
-    state = ForecastState(snapshot: previous, isLoading: true);
+    state = ForecastState(snapshot: state.snapshot, isRefreshing: true);
     try {
-      final snapshot = await ref.read(forecastRepositoryProvider).fetch(city);
-      if (ref.mounted) state = ForecastState(snapshot: snapshot);
+      await ref.read(offlineForecastRepositoryProvider).refresh(city);
+      if (ref.mounted) state = ForecastState(snapshot: state.snapshot);
     } catch (error) {
       if (!ref.mounted) return;
       state = ForecastState(
-        snapshot: previous,
+        snapshot: state.snapshot,
         error: error is ForecastFailure
             ? error.message
             : 'Не удалось загрузить прогноз. Попробуйте ещё раз.',

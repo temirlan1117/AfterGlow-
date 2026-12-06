@@ -66,7 +66,9 @@ class ForecastScreen extends ConsumerWidget {
                   const Text('Ближайшие вечера · прогноз до трёх дней'),
                   const SizedBox(height: 12),
                   ForecastStatus(state: state, onRetry: refresh),
-                  if (state.snapshot != null && evenings.isEmpty)
+                  if (!state.isLoading &&
+                      evenings.isEmpty &&
+                      (state.snapshot != null || state.error == null))
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 24),
                       child: Text(

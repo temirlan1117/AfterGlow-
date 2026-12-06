@@ -78,7 +78,8 @@ class EveningScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 16),
             Text('Время указано для города ${city.label} (${evening.zoneId}).'),
-          ] else if (!state.isLoading && state.snapshot != null) ...[
+          ] else if (!state.isLoading &&
+              (state.snapshot != null || state.error == null)) ...[
             const SizedBox(height: 24),
             const Text(
               'Этот вечер больше недоступен. Вернитесь к списку и выберите другой день.',

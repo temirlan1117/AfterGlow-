@@ -79,6 +79,10 @@ class ForecastStatus extends StatelessWidget {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
+        if (fetchedAt != null && !state.isLoading)
+          const Text(
+            'Прогноз сохранён на устройстве. Обновите его перед выездом.',
+          ),
         if (state.error != null)
           Card(
             child: Padding(
