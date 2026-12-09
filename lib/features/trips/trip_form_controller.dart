@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../data/models/city.dart';
-import '../../data/models/forecast_evening.dart';
 import '../../data/models/photo_trip.dart';
 import '../../di/database_providers.dart';
 import '../../di/forecast_providers.dart';
@@ -17,7 +16,9 @@ class TripFormException implements Exception {
 
 class TripFormData {
   const TripFormData({
-    required this.evening,
+    required this.city,
+    required this.zoneId,
+    required this.plannedSunsetAtUtc,
     required this.departureAtUtc,
     this.place = '',
     this.note = '',
@@ -25,9 +26,17 @@ class TripFormData {
     this.isSaving = false,
     this.saveError,
     this.savedId,
+    this.originalDepartureAtUtc,
+    this.reminderAtUtc,
   });
 
-  final ForecastEvening evening;
+  final City city;
+  final String zoneId;
+  final DateTime plannedSunsetAtUtc;
+  final DateTime? originalDepartureAtUtc;
+  final DateTime? reminderAtUtc;
+  DateTime get localSunset =>
+      tz.TZDateTime.from(plannedSunsetAtUtc, tz.getLocation(zoneId));
   final DateTime departureAtUtc;
   final String place;
   final String note;
@@ -37,15 +46,16 @@ class TripFormData {
   final int? savedId;
 
   DateTime get localDeparture =>
-      tz.TZDateTime.from(departureAtUtc, tz.getLocation(evening.zoneId));
+      tz.TZDateTime.from(departureAtUtc, tz.getLocation(zoneId));
 
   TripDraft get draft => TripDraft(
-    city: evening.city,
-    zoneId: evening.zoneId,
+    city: city,
+    zoneId: zoneId,
     placeName: place.trim(),
     departureAtUtc: departureAtUtc,
-    plannedSunsetAtUtc: evening.sunsetAtUtc,
+    plannedSunsetAtUtc: plannedSunsetAtUtc,
     note: note,
+    reminderAtUtc: reminderAtUtc,
   );
 
   TripFormData copyWith({
@@ -57,7 +67,11 @@ class TripFormData {
     String? saveError,
     int? savedId,
   }) => TripFormData(
-    evening: evening,
+    city: city,
+    zoneId: zoneId,
+    plannedSunsetAtUtc: plannedSunsetAtUtc,
+    originalDepartureAtUtc: originalDepartureAtUtc,
+    reminderAtUtc: reminderAtUtc,
     departureAtUtc: departureAtUtc ?? this.departureAtUtc,
     place: place ?? this.place,
     note: note ?? this.note,
@@ -75,11 +89,29 @@ final tripFormProvider = AsyncNotifierProvider.autoDispose
     );
 
 class TripFormController extends AsyncNotifier<TripFormData> {
-  TripFormController(this.request);
+  TripFormController(this.request) : tripId = null;
+  TripFormController.edit(this.tripId) : request = (cityCode: '', date: '');
   final TripFormRequest request;
+  final int? tripId;
 
   @override
   Future<TripFormData> build() async {
+    if (tripId != null) {
+      final trip = await ref.read(tripsRepositoryProvider).findById(tripId!);
+      if (trip == null) {
+        throw const TripFormException('Выезд не найден или уже отменён.');
+      }
+      return TripFormData(
+        city: trip.city,
+        zoneId: trip.zoneId,
+        plannedSunsetAtUtc: trip.plannedSunsetAtUtc,
+        departureAtUtc: trip.departureAtUtc,
+        originalDepartureAtUtc: trip.departureAtUtc,
+        place: trip.placeName,
+        note: trip.note,
+        reminderAtUtc: trip.reminderAtUtc,
+      );
+    }
     final city = City.fromCode(request.cityCode);
     if (city == null) {
       throw const TripFormException(
@@ -100,7 +132,9 @@ class TripFormController extends AsyncNotifier<TripFormData> {
       );
     }
     return TripFormData(
-      evening: cached.evening,
+      city: cached.evening.city,
+      zoneId: cached.evening.zoneId,
+      plannedSunsetAtUtc: cached.evening.sunsetAtUtc,
       departureAtUtc: defaultDeparture(cached.evening.sunsetAtUtc),
     );
   }
@@ -112,7 +146,7 @@ class TripFormController extends AsyncNotifier<TripFormData> {
     final data = state.asData?.value;
     if (data == null) return;
     final departure = tz.TZDateTime(
-      tz.getLocation(data.evening.zoneId),
+      tz.getLocation(data.zoneId),
       date.year,
       date.month,
       date.day,
@@ -126,7 +160,7 @@ class TripFormController extends AsyncNotifier<TripFormData> {
     final data = state.requireValue;
     return tz.TZDateTime.from(
       ref.read(clockProvider)(),
-      tz.getLocation(data.evening.zoneId),
+      tz.getLocation(data.zoneId),
     );
   }
 
@@ -142,7 +176,11 @@ class TripFormController extends AsyncNotifier<TripFormData> {
       changed.copyWith(
         errors: data.errors.isEmpty
             ? {}
-            : validateTrip(changed.draft, ref.read(clockProvider)()),
+            : validateTrip(
+                changed.draft,
+                ref.read(clockProvider)(),
+                originalDeparture: changed.originalDepartureAtUtc,
+              ),
       ),
     );
   }
@@ -150,23 +188,38 @@ class TripFormController extends AsyncNotifier<TripFormData> {
   Future<int?> save() async {
     final data = state.asData?.value;
     if (data == null || data.isSaving || data.savedId != null) return null;
-    final errors = validateTrip(data.draft, ref.read(clockProvider)());
+    final errors = validateTrip(
+      data.draft,
+      ref.read(clockProvider)(),
+      originalDeparture: data.originalDepartureAtUtc,
+    );
     if (errors.isNotEmpty) {
       state = AsyncData(data.copyWith(errors: errors));
       return null;
     }
     state = AsyncData(data.copyWith(isSaving: true, errors: {}));
     try {
-      final id = await ref.read(tripsRepositoryProvider).create(data.draft);
+      final repository = ref.read(tripsRepositoryProvider);
+      final int id;
+      if (tripId == null) {
+        id = await repository.create(data.draft);
+      } else {
+        id = tripId!;
+        if (!await repository.update(id, data.draft)) {
+          throw const TripFormException(
+            'Выезд уже отменён. Изменения не сохранены.',
+          );
+        }
+      }
       if (ref.mounted) {
         state = AsyncData(data.copyWith(savedId: id, errors: {}));
       }
       return id;
-    } catch (_) {
+    } catch (error) {
       if (ref.mounted) {
         state = AsyncData(
           data.copyWith(
-            saveError: 'Не удалось сохранить выезд. Данные формы сохранены — попробуйте ещё раз.',
+            saveError: error is TripFormException ? error.message : 'Не удалось сохранить выезд. Введённые данные остались в форме — попробуйте ещё раз.',
           ),
         );
       }
@@ -174,3 +227,9 @@ class TripFormController extends AsyncNotifier<TripFormData> {
     }
   }
 }
+
+final editTripFormProvider = AsyncNotifierProvider.autoDispose
+    .family<TripFormController, TripFormData, int>(
+      TripFormController.edit,
+      retry: (retryCount, error) => null,
+    );

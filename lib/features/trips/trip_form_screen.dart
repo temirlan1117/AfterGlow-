@@ -6,20 +6,28 @@ import '../forecast/forecast_widgets.dart';
 import 'trip_form_controller.dart';
 
 class TripFormScreen extends ConsumerWidget {
-  const TripFormScreen({super.key, required this.cityCode, required this.date});
+  const TripFormScreen({
+    super.key,
+    this.cityCode = '',
+    this.date = '',
+    this.tripId,
+  });
+  final int? tripId;
   final String cityCode;
   final String date;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final provider = tripFormProvider((cityCode: cityCode, date: date));
+    final provider = tripId == null
+        ? tripFormProvider((cityCode: cityCode, date: date))
+        : editTripFormProvider(tripId!);
     final state = ref.watch(provider);
     final saving = state.asData?.value.isSaving ?? false;
     return PopScope(
       canPop: !saving,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Новый выезд'),
+          title: Text(tripId == null ? 'Новый выезд' : 'Редактирование выезда'),
           automaticallyImplyLeading: !saving,
         ),
         body: state.when(
@@ -41,8 +49,9 @@ class TripFormScreen extends ConsumerWidget {
                     child: const Text('Повторить'),
                   ),
                   TextButton(
-                    onPressed: () => context.go('/forecast'),
-                    child: const Text('К прогнозу'),
+                    onPressed: () =>
+                        context.go(tripId == null ? '/forecast' : '/trips'),
+                    child: Text(tripId == null ? 'К прогнозу' : 'К выездам'),
                   ),
                 ],
               ),
@@ -51,16 +60,16 @@ class TripFormScreen extends ConsumerWidget {
           data: (data) {
             final controller = ref.read(provider.notifier);
             final local = data.localDeparture;
-            final sunset = data.evening.localSunset;
+            final sunset = data.localSunset;
             return ListView(
               padding: const EdgeInsets.all(24),
               children: [
                 Text(
-                  '${data.evening.city.label} · ${dateLabel(data.evening.localDate)}',
+                  '${data.city.label} · ${dateLabel(sunset.toIso8601String().substring(0, 10))}',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 8),
-                Text('Закат в ${clockLabel(sunset)} · ${data.evening.zoneId}'),
+                Text('Закат в ${clockLabel(sunset)} · ${data.zoneId}'),
                 const SizedBox(height: 24),
                 TextFormField(
                   key: const Key('trip-place'),
@@ -80,8 +89,10 @@ class TripFormScreen extends ConsumerWidget {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'По умолчанию — за 30 минут до заката. Время указано для выбранного города.',
+                Text(
+                  tripId == null
+                      ? 'По умолчанию — за 30 минут до заката. Время указано для выбранного города.'
+                      : 'Время указано для выбранного города. Для прошедшего выезда можно изменить место и заметку, сохранив прежнее время.',
                 ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -196,10 +207,18 @@ class TripFormScreen extends ConsumerWidget {
                           if (context.canPop()) {
                             context.pop();
                           } else {
-                            context.go('/forecast');
+                            context.go(
+                              tripId == null ? '/trips' : '/trips/$id',
+                            );
                           }
                           messenger.showSnackBar(
-                            const SnackBar(content: Text('Выезд сохранён')),
+                            SnackBar(
+                              content: Text(
+                                tripId == null
+                                    ? 'Выезд сохранён'
+                                    : 'Изменения сохранены',
+                              ),
+                            ),
                           );
                         },
                   icon: saving

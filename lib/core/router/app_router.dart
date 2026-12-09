@@ -7,6 +7,7 @@ import '../../features/forecast/evening_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/trips/trips_screen.dart';
 import '../../features/trips/trip_form_screen.dart';
+import '../../features/trips/trip_details_screen.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
@@ -17,6 +18,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => TripFormScreen(
           cityCode: state.uri.queryParameters['city'] ?? '',
           date: state.uri.queryParameters['date'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: '/trips/:id/edit',
+        builder: (context, state) => TripFormScreen(
+          tripId: int.tryParse(state.pathParameters['id']!) ?? -1,
         ),
       ),
       StatefulShellRoute.indexedStack(
@@ -44,6 +51,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/trips',
                 builder: (context, state) => const TripsScreen(),
+                routes: [
+                  GoRoute(
+                    path: ':id',
+                    builder: (context, state) => TripDetailsScreen(
+                      id: int.tryParse(state.pathParameters['id']!) ?? -1,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

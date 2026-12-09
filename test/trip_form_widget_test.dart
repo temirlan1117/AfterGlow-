@@ -2,6 +2,7 @@ import 'package:afterglow/app.dart';
 import 'package:afterglow/core/router/app_router.dart';
 import 'package:afterglow/data/local/app_database.dart';
 import 'package:afterglow/data/models/city.dart';
+import 'package:afterglow/data/models/photo_trip.dart';
 import 'package:afterglow/data/repositories/local_forecast_repository.dart';
 import 'package:afterglow/data/repositories/settings_repository.dart';
 import 'package:afterglow/data/repositories/trips_repository.dart';
@@ -87,8 +88,97 @@ void main() {
       expect(saved!.single.placeName, 'Ала-Арча');
       expect(saved.single.note, 'Взять штатив');
       expect(saved.single.departureAtUtc, DateTime.utc(2026, 12, 10, 11, 10));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Мои выезды'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Ала-Арча'), findsOneWidget);
     },
   );
+
+  testAppWidgets(
+    'List, editing and confirmed cancellation update automatically',
+    (tester) async {
+      await tester.runAsync(
+        () => TripsRepository(db).create(
+          TripDraft(
+            city: City.bishkek,
+            zoneId: 'Asia/Bishkek',
+            placeName: 'Старое место',
+            note: 'Штатив',
+            departureAtUtc: DateTime.utc(2026, 12, 10, 11),
+            plannedSunsetAtUtc: tripTestEvening.sunsetAtUtc,
+          ),
+        ),
+      );
+      await start(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Мои выезды'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Старое место'));
+      await tester.pumpAndSettle();
+      expect(find.text('Штатив'), findsOneWidget);
+      await tester.tap(find.text('Редактировать'));
+      await tester.pumpAndSettle();
+      expect(find.text('Редактирование выезда'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('trip-place')),
+        'Новое место',
+      );
+      await tester.enterText(
+        find.byKey(const Key('trip-note')),
+        'Камера и штатив',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.ensureVisible(find.byKey(const Key('trip-save')));
+      await tester.tap(find.byKey(const Key('trip-save')));
+      await tester.pumpAndSettle();
+      expect(find.text('Камера и штатив'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Детали выезда'), findsNothing);
+      expect(find.text('Новое место'), findsOneWidget);
+      expect(find.text('Старое место'), findsNothing);
+      await tester.tap(find.text('Новое место'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Отменить выезд'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Оставить'));
+      await tester.pumpAndSettle();
+      expect(find.text('Новое место'), findsOneWidget);
+      await tester.tap(find.text('Отменить выезд'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Отменить выезд'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Выездов пока нет'), findsOneWidget);
+      expect(
+        await tester.runAsync(() => TripsRepository(db).watchAll().first),
+        isEmpty,
+      );
+    },
+  );
+
+  testAppWidgets('Invalid trip ID shows missing state', (tester) async {
+    await start(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(AfterGlowApp)),
+    );
+    container.read(appRouterProvider).go('/trips/not-a-number');
+    await tester.pumpAndSettle();
+    expect(find.text('Выезд не найден или уже отменён.'), findsOneWidget);
+  });
 
   testAppWidgets(
     'Direct creation route with missing cache shows error and retry',
