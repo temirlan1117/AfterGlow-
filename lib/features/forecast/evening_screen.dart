@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../data/models/city.dart';
 import '../../data/models/forecast_evening.dart';
@@ -78,6 +79,17 @@ class EveningScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 16),
             Text('Время указано для города ${city.label} (${evening.zoneId}).'),
+            const SizedBox(height: 24),
+            FilledButton.icon(
+              icon: const Icon(Icons.add),
+              label: const Text('Создать выезд'),
+              onPressed: () => context.push(
+                Uri(
+                  path: '/trips/new',
+                  queryParameters: {'city': city.name, 'date': date},
+                ).toString(),
+              ),
+            ),
           ] else if (!state.isLoading &&
               (state.snapshot != null || state.error == null)) ...[
             const SizedBox(height: 24),

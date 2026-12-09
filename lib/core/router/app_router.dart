@@ -6,11 +6,19 @@ import '../../features/forecast/forecast_screen.dart';
 import '../../features/forecast/evening_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/trips/trips_screen.dart';
+import '../../features/trips/trip_form_screen.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
     initialLocation: '/forecast',
     routes: [
+      GoRoute(
+        path: '/trips/new',
+        builder: (context, state) => TripFormScreen(
+          cityCode: state.uri.queryParameters['city'] ?? '',
+          date: state.uri.queryParameters['date'] ?? '',
+        ),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => _TabScaffold(shell: shell),
         branches: [

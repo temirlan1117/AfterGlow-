@@ -1,0 +1,221 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../forecast/forecast_widgets.dart';
+import 'trip_form_controller.dart';
+
+class TripFormScreen extends ConsumerWidget {
+  const TripFormScreen({super.key, required this.cityCode, required this.date});
+  final String cityCode;
+  final String date;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = tripFormProvider((cityCode: cityCode, date: date));
+    final state = ref.watch(provider);
+    final saving = state.asData?.value.isSaving ?? false;
+    return PopScope(
+      canPop: !saving,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Новый выезд'),
+          automaticallyImplyLeading: !saving,
+        ),
+        body: state.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (error, stack) => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    error is TripFormException
+                        ? error.message
+                        : 'Не удалось открыть форму. Попробуйте ещё раз.',
+                  ),
+                  const SizedBox(height: 16),
+                  OutlinedButton(
+                    onPressed: () => ref.invalidate(provider),
+                    child: const Text('Повторить'),
+                  ),
+                  TextButton(
+                    onPressed: () => context.go('/forecast'),
+                    child: const Text('К прогнозу'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          data: (data) {
+            final controller = ref.read(provider.notifier);
+            final local = data.localDeparture;
+            final sunset = data.evening.localSunset;
+            return ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                Text(
+                  '${data.evening.city.label} · ${dateLabel(data.evening.localDate)}',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                Text('Закат в ${clockLabel(sunset)} · ${data.evening.zoneId}'),
+                const SizedBox(height: 24),
+                TextFormField(
+                  key: const Key('trip-place'),
+                  initialValue: data.place,
+                  enabled: !saving,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: InputDecoration(
+                    labelText: 'Место съёмки',
+                    hintText: 'Например, парк Ала-Арча',
+                    errorText: data.errors['place'],
+                  ),
+                  onChanged: controller.setPlace,
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'Время выезда',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'По умолчанию — за 30 минут до заката. Время указано для выбранного города.',
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.calendar_today),
+                      label: Text(
+                        '${local.day.toString().padLeft(2, '0')}.${local.month.toString().padLeft(2, '0')}.${local.year}',
+                      ),
+                      onPressed: saving
+                          ? null
+                          : () async {
+                              final now = controller.localNow;
+                              final today = DateTime(
+                                now.year,
+                                now.month,
+                                now.day,
+                              );
+                              final last = DateTime(
+                                sunset.year,
+                                sunset.month,
+                                sunset.day,
+                              );
+                              if (today.isAfter(last)) return;
+                              final initial = DateTime(
+                                local.year,
+                                local.month,
+                                local.day,
+                              );
+                              final chosen = await showDatePicker(
+                                context: context,
+                                initialDate: initial.isBefore(today)
+                                    ? today
+                                    : initial,
+                                firstDate: today,
+                                lastDate: last,
+                              );
+                              if (chosen != null && context.mounted) {
+                                controller.setLocalDeparture(
+                                  chosen,
+                                  local.hour,
+                                  local.minute,
+                                );
+                              }
+                            },
+                    ),
+                    OutlinedButton.icon(
+                      key: const Key('trip-time'),
+                      icon: const Icon(Icons.schedule),
+                      label: Text(clockLabel(local)),
+                      onPressed: saving
+                          ? null
+                          : () async {
+                              final chosen = await showTimePicker(
+                                context: context,
+                                initialTime: TimeOfDay(
+                                  hour: local.hour,
+                                  minute: local.minute,
+                                ),
+                              );
+                              if (chosen != null && context.mounted) {
+                                controller.setLocalDeparture(
+                                  local,
+                                  chosen.hour,
+                                  chosen.minute,
+                                );
+                              }
+                            },
+                    ),
+                  ],
+                ),
+                if (data.errors['departure'] != null)
+                  Text(
+                    data.errors['departure']!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                const SizedBox(height: 24),
+                TextFormField(
+                  key: const Key('trip-note'),
+                  initialValue: data.note,
+                  enabled: !saving,
+                  minLines: 3,
+                  maxLines: 6,
+                  decoration: InputDecoration(
+                    labelText: 'Заметка (необязательно)',
+                    errorText: data.errors['note'],
+                  ),
+                  onChanged: controller.setNote,
+                ),
+                const SizedBox(height: 24),
+                if (data.saveError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(data.saveError!),
+                    ),
+                  ),
+                FilledButton.icon(
+                  key: const Key('trip-save'),
+                  onPressed: saving || data.savedId != null
+                      ? null
+                      : () async {
+                          FocusScope.of(context).unfocus();
+                          final id = await controller.save();
+                          if (id == null || !context.mounted) return;
+                          final messenger = ScaffoldMessenger.of(context);
+                          if (context.canPop()) {
+                            context.pop();
+                          } else {
+                            context.go('/forecast');
+                          }
+                          messenger.showSnackBar(
+                            const SnackBar(content: Text('Выезд сохранён')),
+                          );
+                        },
+                  icon: saving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.check),
+                  label: Text(saving ? 'Сохранение…' : 'Сохранить выезд'),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
