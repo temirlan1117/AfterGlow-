@@ -6,6 +6,7 @@ import '../../data/models/city.dart';
 import '../../data/models/forecast_evening.dart';
 import 'forecast_controller.dart';
 import 'forecast_widgets.dart';
+import '../../core/widgets/status_panel.dart';
 
 class EveningScreen extends ConsumerWidget {
   const EveningScreen({super.key, required this.cityCode, required this.date});
@@ -18,8 +19,14 @@ class EveningScreen extends ConsumerWidget {
     if (city == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Вечер')),
-        body: const Center(
-          child: Text('Город не найден. Вернитесь к прогнозу.'),
+        body: StatusPanel(
+          message: 'Город не найден. Вернитесь к прогнозу.',
+          actions: [
+            TextButton(
+              onPressed: () => context.go('/forecast'),
+              child: const Text('К прогнозу'),
+            ),
+          ],
         ),
       );
     }
@@ -40,12 +47,15 @@ class EveningScreen extends ConsumerWidget {
                 ref.read(forecastControllerProvider(city).notifier).refresh(),
           ),
           if (evening != null) ...[
-            Text(
-              dateLabel(evening.localDate),
-              style: theme.textTheme.headlineMedium,
+            Semantics(
+              header: true,
+              child: Text(
+                dateLabel(evening.localDate),
+                style: theme.textTheme.headlineMedium,
+              ),
             ),
             const SizedBox(height: 24),
-            WeatherIcon(evening: evening),
+            ExcludeSemantics(child: WeatherIcon(evening: evening)),
             const SizedBox(height: 16),
             Text(
               'Закат в ${clockLabel(evening.localSunset)}',
@@ -93,8 +103,15 @@ class EveningScreen extends ConsumerWidget {
           ] else if (!state.isLoading &&
               (state.snapshot != null || state.error == null)) ...[
             const SizedBox(height: 24),
-            const Text(
-              'Этот вечер больше недоступен. Вернитесь к списку и выберите другой день.',
+            Semantics(
+              liveRegion: true,
+              child: const Text(
+                'Этот вечер больше недоступен. Вернитесь к списку и выберите другой день.',
+              ),
+            ),
+            TextButton(
+              onPressed: () => context.go('/forecast'),
+              child: const Text('К прогнозу'),
             ),
           ],
         ],

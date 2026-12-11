@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../data/models/forecast_evening.dart';
+import '../../core/widgets/accessible_motion.dart';
 import 'forecast_controller.dart';
 
 String clockLabel(DateTime time) =>
@@ -47,6 +48,8 @@ class WeatherIcon extends StatelessWidget {
               ? fallback
               : CachedNetworkImage(
                   imageUrl: evening.iconUrl,
+                  fadeInDuration: motionDuration(context),
+                  fadeOutDuration: motionDuration(context),
                   width: 48,
                   height: 48,
                   placeholder: (context, url) => fallback,
@@ -66,44 +69,48 @@ class ForecastStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fetchedAt = state.snapshot?.fetchedAtUtc;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (state.isLoading)
-          const LinearProgressIndicator(semanticsLabel: 'Загрузка прогноза'),
-        if (fetchedAt != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(
-              'Получено: ${dateLabel(fetchedAt.toIso8601String().substring(0, 10))}, ${clockLabel(fetchedAt)} UTC · WeatherAPI.com',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-        if (fetchedAt != null && !state.isLoading)
-          const Text(
-            'Прогноз сохранён на устройстве. Обновите его перед выездом.',
-          ),
-        if (state.error != null)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Semantics(liveRegion: true, child: Text(state.error!)),
-                  if (fetchedAt != null)
-                    const Text('Показан ранее загруженный прогноз.'),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: state.isLoading ? null : onRetry,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Повторить'),
-                  ),
-                ],
+    return AnimatedSize(
+      duration: motionDuration(context),
+      alignment: Alignment.topLeft,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (state.isLoading)
+            const LinearProgressIndicator(semanticsLabel: 'Загрузка прогноза'),
+          if (fetchedAt != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'Получено: ${dateLabel(fetchedAt.toIso8601String().substring(0, 10))}, ${clockLabel(fetchedAt)} UTC · WeatherAPI.com',
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
-          ),
-      ],
+          if (fetchedAt != null && !state.isLoading)
+            const Text(
+              'Прогноз сохранён на устройстве. Обновите его перед выездом.',
+            ),
+          if (state.error != null)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(liveRegion: true, child: Text(state.error!)),
+                    if (fetchedAt != null)
+                      const Text('Показан ранее загруженный прогноз.'),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: state.isLoading ? null : onRetry,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Повторить'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

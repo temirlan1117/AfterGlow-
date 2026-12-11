@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../data/models/city.dart';
 import '../../data/models/forecast_evening.dart';
+import '../../core/widgets/action_card.dart';
 import 'forecast_controller.dart';
 import 'forecast_widgets.dart';
 
@@ -40,12 +41,16 @@ class ForecastScreen extends ConsumerWidget {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Поймайте вечерний свет',
-                    style: theme.textTheme.headlineMedium,
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'Поймайте вечерний свет',
+                      style: theme.textTheme.headlineMedium,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<City>(
+                    isExpanded: true,
                     key: ValueKey(city),
                     initialValue: city,
                     decoration: const InputDecoration(
@@ -79,22 +84,17 @@ class ForecastScreen extends ConsumerWidget {
               );
             }
             final evening = evenings[index - 1];
-            return Card(
-              clipBehavior: Clip.antiAlias,
-              child: ListTile(
-                contentPadding: const EdgeInsets.all(16),
-                leading: WeatherIcon(evening: evening),
-                title: Text(
+            return ActionCard(
+              key: ValueKey('${city.name}-${evening.localDate}'),
+              leading: WeatherIcon(evening: evening),
+              title:
                   '${dateLabel(evening.localDate)} · закат ${clockLabel(evening.localSunset)}',
-                ),
-                subtitle: Text(
+              subtitle:
                   'Облачность: ${evening.cloudPct} %\nВероятность дождя: ${evening.rainPct} %',
-                ),
-                isThreeLine: true,
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () =>
-                    context.go('/forecast/${city.name}/${evening.localDate}'),
-              ),
+              semanticLabel:
+                  'Открыть вечер. ${city.label}, ${dateLabel(evening.localDate)}. Закат в ${clockLabel(evening.localSunset)}. ${evening.condition}. Облачность ${evening.cloudPct} процентов. Вероятность дождя ${evening.rainPct} процентов.',
+              onTap: () =>
+                  context.go('/forecast/${city.name}/${evening.localDate}'),
             );
           },
         ),

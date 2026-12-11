@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import 'trips_controller.dart';
+import '../../core/widgets/status_panel.dart';
 
 String tripTimeLabel(DateTime utc, String zoneId) {
   final local = tz.TZDateTime.from(utc, tz.getLocation(zoneId));
@@ -24,40 +25,41 @@ class TripDetailsScreen extends ConsumerWidget {
       child: Scaffold(
         appBar: AppBar(title: const Text('Детали выезда')),
         body: trip.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, stack) => Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('Не удалось загрузить выезд.'),
-                OutlinedButton(
-                  onPressed: () => ref.invalidate(tripDetailsProvider(id)),
-                  child: const Text('Повторить'),
-                ),
-              ],
+          loading: () => const Center(
+            child: CircularProgressIndicator(
+              semanticsLabel: 'Загрузка деталей выезда',
             ),
+          ),
+          error: (error, stack) => StatusPanel(
+            message: 'Не удалось загрузить выезд.',
+            actions: [
+              OutlinedButton(
+                onPressed: () => ref.invalidate(tripDetailsProvider(id)),
+                child: const Text('Повторить'),
+              ),
+            ],
           ),
           data: (trip) {
             if (trip == null) {
-              return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('Выезд не найден или уже отменён.'),
-                    TextButton(
-                      onPressed: () => context.go('/trips'),
-                      child: const Text('К выездам'),
-                    ),
-                  ],
-                ),
+              return StatusPanel(
+                message: 'Выезд не найден или уже отменён.',
+                actions: [
+                  TextButton(
+                    onPressed: () => context.go('/trips'),
+                    child: const Text('К выездам'),
+                  ),
+                ],
               );
             }
             return ListView(
               padding: const EdgeInsets.all(24),
               children: [
-                Text(
-                  trip.placeName,
-                  style: Theme.of(context).textTheme.headlineMedium,
+                Semantics(
+                  header: true,
+                  child: Text(
+                    trip.placeName,
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 Text(trip.city.label),
@@ -92,6 +94,7 @@ class TripDetailsScreen extends ConsumerWidget {
                           final confirmed = await showDialog<bool>(
                             context: context,
                             builder: (dialogContext) => AlertDialog(
+                              scrollable: true,
                               title: const Text('Отменить выезд?'),
                               content: const Text(
                                 'План будет удалён с устройства. Это действие нельзя отменить.',
@@ -131,9 +134,17 @@ class TripDetailsScreen extends ConsumerWidget {
                   icon: const Icon(Icons.delete_outline),
                   label: const Text('Отменить выезд'),
                 ),
-                if (cancellation.isLoading) const LinearProgressIndicator(),
+                if (cancellation.isLoading)
+                  const LinearProgressIndicator(
+                    semanticsLabel: 'Отмена выезда',
+                  ),
                 if (cancellation.hasError)
-                  const Text('Не удалось отменить выезд. Попробуйте ещё раз.'),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      'Не удалось отменить выезд. Попробуйте ещё раз.',
+                    ),
+                  ),
               ],
             );
           },

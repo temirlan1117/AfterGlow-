@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 
 import '../forecast/forecast_widgets.dart';
 import 'trip_form_controller.dart';
+import '../../core/widgets/accessible_motion.dart';
+import '../../core/widgets/status_panel.dart';
 
 class TripFormScreen extends ConsumerStatefulWidget {
   const TripFormScreen({
@@ -85,31 +87,26 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen>
           automaticallyImplyLeading: !saving,
         ),
         body: state.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, stack) => Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    error is TripFormException
-                        ? error.message
-                        : 'Не удалось открыть форму. Попробуйте ещё раз.',
-                  ),
-                  const SizedBox(height: 16),
-                  OutlinedButton(
-                    onPressed: () => ref.invalidate(provider),
-                    child: const Text('Повторить'),
-                  ),
-                  TextButton(
-                    onPressed: () =>
-                        context.go(tripId == null ? '/forecast' : '/trips'),
-                    child: Text(tripId == null ? 'К прогнозу' : 'К выездам'),
-                  ),
-                ],
-              ),
+          loading: () => const Center(
+            child: CircularProgressIndicator(
+              semanticsLabel: 'Загрузка формы выезда',
             ),
+          ),
+          error: (error, stack) => StatusPanel(
+            message: error is TripFormException
+                ? error.message
+                : 'Не удалось открыть форму. Попробуйте ещё раз.',
+            actions: [
+              OutlinedButton(
+                onPressed: () => ref.invalidate(provider),
+                child: const Text('Повторить'),
+              ),
+              TextButton(
+                onPressed: () =>
+                    context.go(tripId == null ? '/forecast' : '/trips'),
+                child: Text(tripId == null ? 'К прогнозу' : 'К выездам'),
+              ),
+            ],
           ),
           data: (data) {
             final controller = ref.read(provider.notifier);
@@ -128,6 +125,7 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen>
                 const SizedBox(height: 24),
                 TextFormField(
                   key: const Key('trip-place'),
+                  textInputAction: TextInputAction.next,
                   initialValue: data.place,
                   enabled: !saving,
                   textCapitalization: TextCapitalization.sentences,
@@ -158,6 +156,8 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen>
                       icon: const Icon(Icons.calendar_today),
                       label: Text(
                         '${local.day.toString().padLeft(2, '0')}.${local.month.toString().padLeft(2, '0')}.${local.year}',
+                        semanticsLabel:
+                            'Дата выезда: ${dateLabel(local.toIso8601String().substring(0, 10))} ${local.year}. Изменить дату',
                       ),
                       onPressed: saving
                           ? null
@@ -199,7 +199,11 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen>
                     OutlinedButton.icon(
                       key: const Key('trip-time'),
                       icon: const Icon(Icons.schedule),
-                      label: Text(clockLabel(local)),
+                      label: Text(
+                        clockLabel(local),
+                        semanticsLabel:
+                            'Время выезда: ${clockLabel(local)}. Изменить время',
+                      ),
                       onPressed: saving
                           ? null
                           : () async {
@@ -222,10 +226,13 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen>
                   ],
                 ),
                 if (data.errors['departure'] != null)
-                  Text(
-                    data.errors['departure']!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      data.errors['departure']!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
                   ),
                 const SizedBox(height: 24),
@@ -265,32 +272,49 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen>
                       : (enabled) =>
                             controller.setReminderMinutes(enabled ? 15 : null),
                 ),
-                if (data.reminderAtUtc != null) ...[
-                  DropdownButtonFormField<int>(
-                    key: ValueKey('trip-reminder-${data.reminderMinutes}'),
-                    initialValue: data.reminderMinutes,
-                    decoration: const InputDecoration(
-                      labelText: 'Когда напомнить',
-                    ),
-                    items:
-                        {
-                              ...[5, 15, 30],
-                              data.reminderMinutes,
-                            }
-                            .map(
-                              (minutes) => DropdownMenuItem(
-                                value: minutes,
-                                child: Text('За $minutes минут до выезда'),
-                              ),
-                            )
-                            .toList(),
-                    onChanged: saving ? null : controller.setReminderMinutes,
+                AnimatedSize(
+                  duration: motionDuration(context),
+                  alignment: Alignment.topLeft,
+                  child: Column(
+                    children: [
+                      if (data.reminderAtUtc != null) ...[
+                        DropdownButtonFormField<int>(
+                          isExpanded: true,
+                          isDense: false,
+                          itemHeight: null,
+                          key: ValueKey(
+                            'trip-reminder-${data.reminderMinutes}',
+                          ),
+                          initialValue: data.reminderMinutes,
+                          decoration: const InputDecoration(
+                            labelText: 'Когда напомнить',
+                          ),
+                          items:
+                              {
+                                    ...[5, 15, 30],
+                                    data.reminderMinutes,
+                                  }
+                                  .map(
+                                    (minutes) => DropdownMenuItem(
+                                      value: minutes,
+                                      child: Text(
+                                        'За $minutes минут до выезда',
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                          onChanged: saving
+                              ? null
+                              : controller.setReminderMinutes,
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Android может задержать уведомление. Если до выезда осталось меньше выбранного интервала, напоминание будет запрошено сразу. После времени выезда оно не показывается.',
+                        ),
+                      ],
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Android может задержать уведомление. Если до выезда осталось меньше выбранного интервала, напоминание будет запрошено сразу. После времени выезда оно не показывается.',
-                  ),
-                ],
+                ),
                 const SizedBox(height: 24),
                 FilledButton.icon(
                   key: const Key('trip-save'),
@@ -328,7 +352,10 @@ class _TripFormScreenState extends ConsumerState<TripFormScreen>
                       ? const SizedBox(
                           width: 20,
                           height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            semanticsLabel: 'Сохранение выезда',
+                          ),
                         )
                       : const Icon(Icons.check),
                   label: Text(saving ? 'Сохранение…' : 'Сохранить выезд'),

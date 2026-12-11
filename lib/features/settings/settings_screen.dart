@@ -44,7 +44,9 @@ class ReminderSettingsTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => ref
       .watch(reminderSettingsProvider)
       .when(
-        loading: () => const LinearProgressIndicator(),
+        loading: () => const LinearProgressIndicator(
+          semanticsLabel: 'Загрузка настроек напоминаний',
+        ),
         error: (error, stack) => ListTile(
           title: const Text('Не удалось прочитать настройки напоминаний'),
           trailing: TextButton(
@@ -67,7 +69,10 @@ class ReminderSettingsTile extends ConsumerWidget {
                   ? null
                   : ref.read(reminderSettingsProvider.notifier).setEnabled,
             ),
-            if (settings.isSaving) const LinearProgressIndicator(),
+            if (settings.isSaving)
+              const LinearProgressIndicator(
+                semanticsLabel: 'Обновление напоминаний',
+              ),
             if (settings.message != null)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -124,7 +129,8 @@ class AppearanceScreen extends ConsumerWidget {
               onTap: () =>
                   ref.read(themeControllerProvider.notifier).setThemeMode(mode),
             ),
-          if (settings.isSaving) const LinearProgressIndicator(),
+          if (settings.isSaving)
+            const LinearProgressIndicator(semanticsLabel: 'Сохранение темы'),
           if (settings.error != null)
             Semantics(
               liveRegion: true,
