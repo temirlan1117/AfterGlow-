@@ -5,6 +5,7 @@ import '../../data/models/city.dart';
 import '../../data/models/photo_trip.dart';
 import '../../di/database_providers.dart';
 import '../../di/forecast_providers.dart';
+import '../../di/reminder_providers.dart';
 import 'trip_validation.dart';
 
 typedef TripFormRequest = ({String cityCode, String date});
@@ -28,6 +29,7 @@ class TripFormData {
     this.savedId,
     this.originalDepartureAtUtc,
     this.reminderAtUtc,
+    this.reminderWarning,
   });
 
   final City city;
@@ -35,6 +37,10 @@ class TripFormData {
   final DateTime plannedSunsetAtUtc;
   final DateTime? originalDepartureAtUtc;
   final DateTime? reminderAtUtc;
+  final String? reminderWarning;
+  int get reminderMinutes => reminderAtUtc == null
+      ? 15
+      : departureAtUtc.difference(reminderAtUtc!).inMinutes;
   DateTime get localSunset =>
       tz.TZDateTime.from(plannedSunsetAtUtc, tz.getLocation(zoneId));
   final DateTime departureAtUtc;
@@ -66,12 +72,16 @@ class TripFormData {
     bool? isSaving,
     String? saveError,
     int? savedId,
+    DateTime? reminderAtUtc,
+    bool clearReminder = false,
+    String? reminderWarning,
   }) => TripFormData(
     city: city,
     zoneId: zoneId,
     plannedSunsetAtUtc: plannedSunsetAtUtc,
     originalDepartureAtUtc: originalDepartureAtUtc,
-    reminderAtUtc: reminderAtUtc,
+    reminderAtUtc: clearReminder ? null : reminderAtUtc ?? this.reminderAtUtc,
+    reminderWarning: reminderWarning,
     departureAtUtc: departureAtUtc ?? this.departureAtUtc,
     place: place ?? this.place,
     note: note ?? this.note,
@@ -142,6 +152,20 @@ class TripFormController extends AsyncNotifier<TripFormData> {
   void setPlace(String value) => _edit(place: value);
   void setNote(String value) => _edit(note: value);
 
+  void setReminderMinutes(int? minutes) {
+    final data = state.asData?.value;
+    if (data == null || data.isSaving || data.savedId != null) return;
+    if (minutes != null && !const [5, 15, 30].contains(minutes)) return;
+    state = AsyncData(
+      data.copyWith(
+        clearReminder: minutes == null,
+        reminderAtUtc: minutes == null
+            ? null
+            : data.departureAtUtc.subtract(Duration(minutes: minutes)),
+      ),
+    );
+  }
+
   void setLocalDeparture(DateTime date, int hour, int minute) {
     final data = state.asData?.value;
     if (data == null) return;
@@ -171,6 +195,11 @@ class TripFormController extends AsyncNotifier<TripFormData> {
       place: place,
       note: note,
       departureAtUtc: departure,
+      reminderAtUtc: departure != null && data.reminderAtUtc != null
+          ? departure.subtract(
+              data.departureAtUtc.difference(data.reminderAtUtc!),
+            )
+          : data.reminderAtUtc,
     );
     state = AsyncData(
       changed.copyWith(
@@ -198,21 +227,71 @@ class TripFormController extends AsyncNotifier<TripFormData> {
       return null;
     }
     state = AsyncData(data.copyWith(isSaving: true, errors: {}));
+    // Capture dependencies before awaiting a platform permission dialog.
+    final repository = ref.read(tripsRepositoryProvider);
+    final clock = ref.read(clockProvider);
+    final needsReminder =
+        data.reminderAtUtc != null && data.departureAtUtc.isAfter(clock());
+    final notifications = needsReminder
+        ? ref.read(reminderNotificationsProvider)
+        : null;
+    final scheduler = needsReminder
+        ? ref.read(tripReminderSchedulerProvider)
+        : null;
+    var savedData = data;
+    String? warning;
     try {
-      final repository = ref.read(tripsRepositoryProvider);
+      if (notifications != null) {
+        try {
+          if (!await notifications.requestPermission()) {
+            savedData = data.copyWith(clearReminder: true);
+            warning = 'Выезд сохранён без напоминания: разрешите уведомления в настройках Android и включите напоминание при редактировании.';
+          }
+        } catch (_) {
+          savedData = data.copyWith(clearReminder: true);
+          warning = 'Выезд сохранён без напоминания: не удалось включить уведомления.';
+        }
+        // Time may have passed while the Android permission dialog was open.
+        final currentErrors = validateTrip(
+          savedData.draft,
+          clock(),
+          originalDeparture: savedData.originalDepartureAtUtc,
+        );
+        if (currentErrors.isNotEmpty) {
+          if (ref.mounted) {
+            state = AsyncData(data.copyWith(errors: currentErrors));
+          }
+          return null;
+        }
+      }
       final int id;
       if (tripId == null) {
-        id = await repository.create(data.draft);
+        id = await repository.create(savedData.draft);
       } else {
         id = tripId!;
-        if (!await repository.update(id, data.draft)) {
+        if (!await repository.update(id, savedData.draft)) {
           throw const TripFormException(
             'Выезд уже отменён. Изменения не сохранены.',
           );
         }
       }
+      if (scheduler != null && savedData.reminderAtUtc != null) {
+        try {
+          await scheduler.schedule(
+            tripId: id,
+            reminderAtUtc: savedData.reminderAtUtc!,
+            departureAtUtc: savedData.departureAtUtc,
+          );
+        } catch (_) {
+          // The trip is already persisted: do not report a failed save or
+          // encourage the user to create a duplicate row.
+          warning = 'Выезд сохранён, но напоминание не запланировано. Откройте редактирование и сохраните ещё раз.';
+        }
+      }
       if (ref.mounted) {
-        state = AsyncData(data.copyWith(savedId: id, errors: {}));
+        state = AsyncData(
+          savedData.copyWith(savedId: id, errors: {}, reminderWarning: warning),
+        );
       }
       return id;
     } catch (error) {

@@ -195,6 +195,48 @@ class TripFormScreen extends ConsumerWidget {
                       child: Text(data.saveError!),
                     ),
                   ),
+                SwitchListTile(
+                  key: const Key('trip-reminder'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Напомнить о выезде'),
+                  subtitle: const Text(
+                    'При сохранении Android запросит разрешение на уведомления.',
+                  ),
+                  value: data.reminderAtUtc != null,
+                  onChanged:
+                      saving ||
+                          !data.departureAtUtc.isAfter(controller.localNow)
+                      ? null
+                      : (enabled) =>
+                            controller.setReminderMinutes(enabled ? 15 : null),
+                ),
+                if (data.reminderAtUtc != null) ...[
+                  DropdownButtonFormField<int>(
+                    key: ValueKey('trip-reminder-${data.reminderMinutes}'),
+                    initialValue: data.reminderMinutes,
+                    decoration: const InputDecoration(
+                      labelText: 'Когда напомнить',
+                    ),
+                    items:
+                        {
+                              ...[5, 15, 30],
+                              data.reminderMinutes,
+                            }
+                            .map(
+                              (minutes) => DropdownMenuItem(
+                                value: minutes,
+                                child: Text('За $minutes минут до выезда'),
+                              ),
+                            )
+                            .toList(),
+                    onChanged: saving ? null : controller.setReminderMinutes,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Android может задержать уведомление. Если до выезда осталось меньше выбранного интервала, напоминание будет запрошено сразу. После времени выезда оно не показывается.',
+                  ),
+                ],
+                const SizedBox(height: 24),
                 FilledButton.icon(
                   key: const Key('trip-save'),
                   onPressed: saving || data.savedId != null
@@ -203,6 +245,11 @@ class TripFormScreen extends ConsumerWidget {
                           FocusScope.of(context).unfocus();
                           final id = await controller.save();
                           if (id == null || !context.mounted) return;
+                          final warning = ref
+                              .read(provider)
+                              .asData
+                              ?.value
+                              .reminderWarning;
                           final messenger = ScaffoldMessenger.of(context);
                           if (context.canPop()) {
                             context.pop();
@@ -214,9 +261,10 @@ class TripFormScreen extends ConsumerWidget {
                           messenger.showSnackBar(
                             SnackBar(
                               content: Text(
-                                tripId == null
-                                    ? 'Выезд сохранён'
-                                    : 'Изменения сохранены',
+                                warning ??
+                                    (tripId == null
+                                        ? 'Выезд сохранён'
+                                        : 'Изменения сохранены'),
                               ),
                             ),
                           );

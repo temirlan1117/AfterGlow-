@@ -1,4 +1,5 @@
 import 'package:afterglow/app.dart';
+import 'package:afterglow/core/notifications/trip_reminders.dart';
 import 'package:afterglow/core/router/app_router.dart';
 import 'package:afterglow/data/local/app_database.dart';
 import 'package:afterglow/data/models/city.dart';
@@ -8,16 +9,20 @@ import 'package:afterglow/data/repositories/settings_repository.dart';
 import 'package:afterglow/data/repositories/trips_repository.dart';
 import 'package:afterglow/di/database_providers.dart';
 import 'package:afterglow/di/forecast_providers.dart';
+import 'package:afterglow/di/reminder_providers.dart';
 import 'package:afterglow/di/settings_providers.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tz;
 
 import 'support/trip_fixture.dart';
 import 'support/widget_harness.dart';
+
+class MockReminderNotifications extends Mock implements ReminderNotifications {}
 
 void main() {
   late AppDatabase db;
@@ -28,7 +33,10 @@ void main() {
   });
   tearDown(() => db.close());
 
-  Future<void> start(WidgetTester tester) async {
+  Future<void> start(
+    WidgetTester tester, {
+    ReminderNotifications? notifications,
+  }) async {
     await tester.runAsync(
       () => LocalForecastRepository(db).upsert(City.bishkek, tripTestSnapshot),
     );
@@ -41,12 +49,60 @@ void main() {
             SettingsRepository(prefs),
           ),
           clockProvider.overrideWithValue(() => tripTestNow),
+          if (notifications != null)
+            reminderNotificationsProvider.overrideWithValue(notifications),
         ],
         child: const AfterGlowApp(),
       ),
     );
     await tester.pumpAndSettle();
   }
+
+  testAppWidgets(
+    'Reminder permission denial saves trip and shows actionable warning',
+    (tester) async {
+      final notifications = MockReminderNotifications();
+      when(() => notifications.requestPermission())
+          .thenAnswer((_) async => false);
+      await start(tester, notifications: notifications);
+      await tester.tap(find.text('10 декабря · закат 17:40'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Создать выезд'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text('Создать выезд'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('trip-place')), 'Парк');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('trip-reminder')),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.byKey(const Key('trip-reminder')));
+      await tester.pumpAndSettle();
+      expect(find.text('За 15 минут до выезда'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('trip-save')),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.byKey(const Key('trip-save')));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Выезд сохранён без напоминания'),
+        findsOneWidget,
+      );
+      final trip = await tester.runAsync(
+        () async => (await TripsRepository(db).watchAll().first).single,
+      );
+      expect(trip!.placeName, 'Парк');
+      expect(trip.reminderAtUtc, isNull);
+      verify(() => notifications.requestPermission()).called(1);
+    },
+  );
 
   testAppWidgets(
     'Forecast to evening to form: validation and offline creation',
@@ -63,10 +119,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Новый выезд'), findsOneWidget);
       expect(find.text('17:10'), findsOneWidget);
-      await tester.ensureVisible(find.byKey(const Key('trip-save')));
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('trip-save')),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
       await tester.tap(find.byKey(const Key('trip-save')));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const Key('trip-place')));
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('trip-place')),
+        -200,
+        scrollable: find.byType(Scrollable).last,
+      );
       expect(find.text('Укажите место съёмки'), findsOneWidget);
       await tester.enterText(
         find.byKey(const Key('trip-place')),
@@ -77,7 +141,11 @@ void main() {
         'Взять штатив',
       );
       await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.ensureVisible(find.byKey(const Key('trip-save')));
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('trip-save')),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
       await tester.tap(find.byKey(const Key('trip-save')));
       await tester.pumpAndSettle();
       expect(find.text('Выезд сохранён'), findsOneWidget);
@@ -137,7 +205,11 @@ void main() {
         'Камера и штатив',
       );
       await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.ensureVisible(find.byKey(const Key('trip-save')));
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('trip-save')),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
       await tester.tap(find.byKey(const Key('trip-save')));
       await tester.pumpAndSettle();
       expect(find.text('Камера и штатив'), findsOneWidget);

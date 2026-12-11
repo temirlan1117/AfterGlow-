@@ -68,6 +68,11 @@ class TripDetailsScreen extends ConsumerWidget {
                   'Закат: ${tripTimeLabel(trip.plannedSunsetAtUtc, trip.zoneId)}',
                 ),
                 Text('Часовой пояс: ${trip.zoneId}'),
+                Text(
+                  trip.reminderAtUtc == null
+                      ? 'Напоминание выключено'
+                      : 'Время напоминания: ${tripTimeLabel(trip.reminderAtUtc!, trip.zoneId)} (приблизительно)',
+                ),
                 const SizedBox(height: 24),
                 Text('Заметка', style: Theme.of(context).textTheme.titleMedium),
                 Text(trip.note.isEmpty ? 'Без заметки' : trip.note),
