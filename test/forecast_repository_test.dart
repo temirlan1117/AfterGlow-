@@ -1,3 +1,6 @@
+@Tags(['unit'])
+library;
+
 import 'package:afterglow/data/models/city.dart';
 import 'package:afterglow/data/remote/forecast_dto.dart';
 import 'package:afterglow/data/remote/weather_api.dart';
@@ -135,6 +138,85 @@ void main() {
       repository.fetch(City.bishkek),
       throwsA(isA<ForecastFailure>()),
     );
+  });
+
+  test('API error categories give actionable messages without leaking response details', () async {
+    final request = RequestOptions(path: '/forecast.json?key=private-key');
+    for (final entry in {
+      2006: 'ключ доступа',
+      2007: 'Лимит запросов',
+      2009: 'Доступ к прогнозу',
+      1006: 'выбранный город',
+      9999: 'Проверьте интернет',
+    }.entries) {
+      when(
+        () => api.forecast(
+          key: any(named: 'key'),
+          query: any(named: 'query'),
+        ),
+      ).thenThrow(
+        DioException(
+          requestOptions: request,
+          type: DioExceptionType.badResponse,
+          response: Response(
+            requestOptions: request,
+            statusCode: 403,
+            data: {
+              'error': {
+                'code': entry.key,
+                'message': 'private-key: internal details',
+              },
+            },
+          ),
+        ),
+      );
+      await expectLater(
+        repository.fetch(City.bishkek),
+        throwsA(
+          isA<ForecastFailure>()
+              .having(
+                (e) => e.message,
+                'actionable message',
+                contains(entry.value),
+              )
+              .having(
+                (e) => e.toString(),
+                'safe exception',
+                isNot(contains('private-key')),
+              ),
+        ),
+      );
+    }
+  });
+
+  test('Invalid hourly percentages reject the whole forecast instead of clamping values', () async {
+    for (final entry in [
+      ('cloud', -1),
+      ('cloud', 101),
+      ('chance_of_rain', -1),
+      ('chance_of_rain', 101),
+    ]) {
+      final fixture = forecastFixture();
+      final day =
+          ((fixture['forecast'] as Map)['forecastday'] as List)[1] as Map;
+      (day['hour'] as List)[1][entry.$1] = entry.$2;
+      when(
+        () => api.forecast(
+          key: any(named: 'key'),
+          query: any(named: 'query'),
+        ),
+      ).thenAnswer((_) async => ForecastResponseDto.fromJson(fixture));
+      await expectLater(
+        repository.fetch(City.bishkek),
+        throwsA(
+          isA<ForecastFailure>().having(
+            (e) => e.message,
+            'invalid forecast message',
+            contains('некорректный прогноз'),
+          ),
+        ),
+      );
+    }
   });
 
   test(

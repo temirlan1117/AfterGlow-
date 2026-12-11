@@ -1,3 +1,6 @@
+@Tags(['unit'])
+library;
+
 import 'support/reminder_fakes.dart';
 
 import 'package:afterglow/core/notifications/android_trip_reminders.dart';

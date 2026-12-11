@@ -27,8 +27,9 @@ class ThemeController extends Notifier<ThemeSettings> {
     state = ThemeSettings(mode: mode, isSaving: true);
     try {
       await ref.read(settingsRepositoryProvider).saveThemeMode(mode);
-      state = ThemeSettings(mode: mode);
+      if (ref.mounted) state = ThemeSettings(mode: mode);
     } catch (_) {
+      if (!ref.mounted) return;
       state = ThemeSettings(
         mode: previousMode,
         error: 'Не удалось сохранить тему. Попробуйте ещё раз.',

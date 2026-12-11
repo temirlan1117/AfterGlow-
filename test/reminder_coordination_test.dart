@@ -1,3 +1,6 @@
+@Tags(['unit'])
+library;
+
 import 'dart:async';
 
 import 'package:afterglow/core/notifications/trip_reminder_coordinator.dart';
