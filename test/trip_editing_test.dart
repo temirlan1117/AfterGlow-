@@ -1,3 +1,5 @@
+import 'support/reminder_fakes.dart';
+
 import 'dart:io';
 
 import 'package:afterglow/data/local/app_database.dart';
@@ -41,6 +43,7 @@ void main() {
       db = AppDatabase.withExecutor(NativeDatabase(file));
       container = ProviderContainer(
         overrides: [
+          ...reminderTestOverrides,
           appDatabaseProvider.overrideWithValue(db),
           clockProvider.overrideWithValue(() => DateTime.utc(2026, 12, 9)),
         ],
@@ -69,7 +72,10 @@ void main() {
         'Новое место',
       );
       container = ProviderContainer(
-        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        overrides: [
+          ...reminderTestOverrides,
+          appDatabaseProvider.overrideWithValue(db),
+        ],
       );
       container.listen(cancelTripProvider(id), (_, _) {});
       expect(
@@ -88,7 +94,10 @@ void main() {
     final db = AppDatabase.withExecutor(NativeDatabase.memory());
     final id = await TripsRepository(db).create(oldTrip());
     final container = ProviderContainer(
-      overrides: [appDatabaseProvider.overrideWithValue(db)],
+      overrides: [
+        ...reminderTestOverrides,
+        appDatabaseProvider.overrideWithValue(db),
+      ],
     );
     final provider = editTripFormProvider(id);
     container.listen(provider, (_, _) {});
@@ -121,6 +130,7 @@ void main() {
       final id = await TripsRepository(db).create(oldTrip());
       final container = ProviderContainer(
         overrides: [
+          ...reminderTestOverrides,
           appDatabaseProvider.overrideWithValue(db),
           clockProvider.overrideWithValue(() => DateTime.utc(2026, 12, 9)),
         ],
@@ -151,7 +161,10 @@ void main() {
     final repository = FailingTrips();
     when(() => repository.delete(1)).thenThrow(StateError('Disk failure'));
     final container = ProviderContainer(
-      overrides: [tripsRepositoryProvider.overrideWithValue(repository)],
+      overrides: [
+        ...reminderTestOverrides,
+        tripsRepositoryProvider.overrideWithValue(repository),
+      ],
     );
     container.listen(cancelTripProvider(1), (_, _) {});
     try {

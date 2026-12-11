@@ -6,6 +6,7 @@ import '../../data/models/photo_trip.dart';
 import '../../di/database_providers.dart';
 import '../../di/forecast_providers.dart';
 import '../../di/reminder_providers.dart';
+import '../../core/notifications/trip_reminder_coordinator.dart';
 import 'trip_validation.dart';
 
 typedef TripFormRequest = ({String cityCode, String date});
@@ -235,15 +236,15 @@ class TripFormController extends AsyncNotifier<TripFormData> {
     final notifications = needsReminder
         ? ref.read(reminderNotificationsProvider)
         : null;
-    final scheduler = needsReminder
-        ? ref.read(tripReminderSchedulerProvider)
-        : null;
+    final coordinator = ref.read(tripReminderCoordinatorProvider);
     var savedData = data;
     String? warning;
     try {
       if (notifications != null) {
         try {
-          if (!await notifications.requestPermission()) {
+          if (!await coordinator.preferences.isEnabled()) {
+            warning = 'Выезд сохранён. Напоминания приостановлены в настройках приложения.';
+          } else if (!await notifications.requestPermission()) {
             savedData = data.copyWith(clearReminder: true);
             warning = 'Выезд сохранён без напоминания: разрешите уведомления в настройках Android и включите напоминание при редактировании.';
           }
@@ -275,18 +276,18 @@ class TripFormController extends AsyncNotifier<TripFormData> {
           );
         }
       }
-      if (scheduler != null && savedData.reminderAtUtc != null) {
-        try {
-          await scheduler.schedule(
-            tripId: id,
-            reminderAtUtc: savedData.reminderAtUtc!,
-            departureAtUtc: savedData.departureAtUtc,
-          );
-        } catch (_) {
-          // The trip is already persisted: do not report a failed save or
-          // encourage the user to create a duplicate row.
-          warning = 'Выезд сохранён, но напоминание не запланировано. Откройте редактирование и сохраните ещё раз.';
+      try {
+        final result = await coordinator.syncTrip(id);
+        if (result == ReminderSyncResult.globallyDisabled) {
+          warning = 'Выезд сохранён. Напоминания приостановлены в настройках приложения.';
+        } else if (result == ReminderSyncResult.permissionDenied) {
+          warning =
+              'Выезд сохранён, но уведомления запрещены в настройках Android.';
         }
+      } catch (_) {
+        // The trip is already persisted: do not report a failed save or
+        // encourage the user to create a duplicate row.
+        warning = 'Выезд сохранён, но не удалось обновить напоминание. Откройте настройки напоминаний и нажмите «Повторить синхронизацию».';
       }
       if (ref.mounted) {
         state = AsyncData(

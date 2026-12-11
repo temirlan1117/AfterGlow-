@@ -9,15 +9,20 @@ class TripsRepository {
   final AppDatabase _database;
 
   Stream<List<PhotoTrip>> watchAll() {
-    final query = _database.select(_database.photoTrips)
-      ..orderBy([
-        (table) => OrderingTerm.asc(table.departureAtUtc),
-        (table) => OrderingTerm.asc(table.id),
-      ]);
-    return query.watch().map(
+    return _all().watch().map(
       (rows) => rows.map(_fromRow).toList(growable: false),
     );
   }
+
+  /// One-shot snapshot for reconciling background tasks without a subscription.
+  Future<List<PhotoTrip>> findAll() async =>
+      (await _all().get()).map(_fromRow).toList(growable: false);
+
+  SimpleSelectStatement<$PhotoTripsTable, PhotoTripRow> _all() =>
+      _database.select(_database.photoTrips)..orderBy([
+        (table) => OrderingTerm.asc(table.departureAtUtc),
+        (table) => OrderingTerm.asc(table.id),
+      ]);
 
   Stream<PhotoTrip?> watchById(int id) =>
       _byId(id)

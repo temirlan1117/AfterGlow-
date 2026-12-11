@@ -1,3 +1,5 @@
+import 'support/reminder_fakes.dart';
+
 import 'package:afterglow/app.dart';
 import 'package:afterglow/data/local/app_database.dart';
 import 'package:afterglow/di/database_providers.dart';
@@ -18,6 +20,7 @@ Future<void> pumpApp(WidgetTester tester) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        ...reminderTestOverrides,
         appDatabaseProvider.overrideWithValue(testDatabase),
         settingsRepositoryProvider.overrideWithValue(
           SettingsRepository(preferences),

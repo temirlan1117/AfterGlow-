@@ -1,3 +1,5 @@
+import 'support/reminder_fakes.dart';
+
 import 'package:afterglow/core/notifications/android_trip_reminders.dart';
 import 'package:afterglow/core/notifications/trip_reminders.dart';
 import 'package:afterglow/data/local/app_database.dart';
@@ -17,42 +19,6 @@ import 'package:timezone/data/latest.dart' as tz;
 import 'package:workmanager/workmanager.dart';
 
 import 'support/trip_fixture.dart';
-
-class FakeNotifications implements ReminderNotifications {
-  bool allowed = true;
-  bool fail = false;
-  int requests = 0;
-  final shown = <PhotoTrip>[];
-
-  @override
-  Future<bool> requestPermission() async {
-    requests++;
-    if (fail) throw StateError('Permission channel failed');
-    return allowed;
-  }
-
-  @override
-  Future<bool> isAllowed() async => allowed;
-
-  @override
-  Future<void> show(PhotoTrip trip) async => shown.add(trip);
-}
-
-class FakeScheduler implements TripReminderScheduler {
-  bool fail = false;
-  int? id;
-  DateTime? reminder;
-  @override
-  Future<void> schedule({
-    required int tripId,
-    required DateTime reminderAtUtc,
-    required DateTime departureAtUtc,
-  }) async {
-    if (fail) throw StateError('WorkManager unavailable');
-    id = tripId;
-    reminder = reminderAtUtc;
-  }
-}
 
 class MockWorkmanager extends Mock implements Workmanager {}
 
@@ -75,6 +41,9 @@ void main() {
       scheduler = FakeScheduler();
       container = ProviderContainer(
         overrides: [
+          reminderPreferencesProvider.overrideWithValue(
+            FakeReminderPreferences(),
+          ),
           appDatabaseProvider.overrideWithValue(db),
           clockProvider.overrideWithValue(() => tripTestNow),
           reminderNotificationsProvider.overrideWithValue(notifications),
@@ -144,7 +113,7 @@ void main() {
         expect(await controller.save(), isNotNull);
         expect(
           container.read(provider).requireValue.reminderWarning,
-          contains('не запланировано'),
+          contains('не удалось обновить'),
         );
         expect(await controller.save(), isNull);
         expect(await TripsRepository(db).watchAll().first, hasLength(1));
@@ -172,7 +141,12 @@ void main() {
       note: '',
       reminderAtUtc: enabled ? (at ?? reminder) : null,
     );
-    final worker = TripReminderWorker(repository, notifications, () => now);
+    final worker = TripReminderWorker(
+      repository,
+      notifications,
+      () => now,
+      FakeReminderPreferences(),
+    );
     try {
       final id = await repository.create(draft());
       await repository.update(id, draft(place: 'Новое место'));
@@ -216,6 +190,7 @@ void main() {
           tripReminderWorkName(7),
           tripReminderTask,
           existingWorkPolicy: ExistingWorkPolicy.replace,
+          tag: tripReminderTask,
           initialDelay: any(named: 'initialDelay'),
           inputData: any(named: 'inputData'),
         ),
@@ -234,6 +209,7 @@ void main() {
           'afterglow.trip.7',
           tripReminderTask,
           existingWorkPolicy: ExistingWorkPolicy.replace,
+          tag: tripReminderTask,
           initialDelay: const Duration(minutes: 15),
           inputData: {
             'tripId': 7,
@@ -251,6 +227,7 @@ void main() {
           'afterglow.trip.7',
           tripReminderTask,
           existingWorkPolicy: ExistingWorkPolicy.replace,
+          tag: tripReminderTask,
           initialDelay: Duration.zero,
           inputData: any(named: 'inputData'),
         ),
@@ -264,4 +241,18 @@ void main() {
       verifyNoMoreInteractions(workmanager);
     },
   );
+
+  test('Cancellation targets the trip unique name or reminder tag', () async {
+    final workmanager = MockWorkmanager();
+    when(() => workmanager.cancelByUniqueName('afterglow.trip.7'))
+        .thenAnswer((_) async {});
+    when(() => workmanager.cancelByTag(tripReminderTask))
+        .thenAnswer((_) async {});
+    final scheduler = AndroidTripReminderScheduler(workmanager: workmanager);
+    await scheduler.cancel(7);
+    await scheduler.cancelAll();
+    verify(() => workmanager.cancelByUniqueName('afterglow.trip.7')).called(1);
+    verify(() => workmanager.cancelByTag(tripReminderTask)).called(1);
+    verifyNoMoreInteractions(workmanager);
+  });
 }

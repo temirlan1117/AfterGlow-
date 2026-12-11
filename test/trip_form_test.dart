@@ -1,3 +1,5 @@
+import 'support/reminder_fakes.dart';
+
 import 'dart:async';
 
 import 'package:afterglow/data/local/app_database.dart';
@@ -82,6 +84,7 @@ void main() {
       await LocalForecastRepository(db).upsert(City.bishkek, tripTestSnapshot);
       container = ProviderContainer(
         overrides: [
+          ...reminderTestOverrides,
           appDatabaseProvider.overrideWithValue(db),
           clockProvider.overrideWithValue(() => now),
         ],
@@ -145,6 +148,7 @@ void main() {
     await LocalForecastRepository(db).upsert(City.bishkek, tripTestSnapshot);
     final container = ProviderContainer(
       overrides: [
+        ...reminderTestOverrides,
         appDatabaseProvider.overrideWithValue(db),
         tripsRepositoryProvider.overrideWithValue(trips),
         clockProvider.overrideWithValue(() => tripTestNow),

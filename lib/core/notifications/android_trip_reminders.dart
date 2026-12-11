@@ -7,6 +7,7 @@ import 'package:workmanager/workmanager.dart';
 import '../../data/local/app_database.dart';
 import '../../data/models/photo_trip.dart';
 import '../../data/repositories/trips_repository.dart';
+import '../../data/repositories/reminder_preferences.dart';
 import 'trip_reminders.dart';
 
 bool get _isAndroid =>
@@ -64,6 +65,20 @@ class AndroidReminderNotifications implements ReminderNotifications {
   }
 
   @override
+  Future<void> cancel(int tripId) async {
+    if (!_isAndroid) return;
+    await _initialize();
+    await _plugin.cancel(id: tripId);
+  }
+
+  @override
+  Future<void> cancelAll() async {
+    if (!_isAndroid) return;
+    await _initialize();
+    await _plugin.cancelAll();
+  }
+
+  @override
   Future<void> show(PhotoTrip trip) async {
     await _initialize();
     final local = tz.TZDateTime.from(
@@ -100,7 +115,19 @@ class AndroidTripReminderScheduler implements TripReminderScheduler {
 
   final Workmanager _workmanager;
   final DateTime Function() _clock;
-  bool _initialized = false;
+  Future<void>? _initialization;
+
+  @override
+  Future<void> cancel(int tripId) async {
+    if (_isAndroid) {
+      await _workmanager.cancelByUniqueName(tripReminderWorkName(tripId));
+    }
+  }
+
+  @override
+  Future<void> cancelAll() async {
+    if (_isAndroid) await _workmanager.cancelByTag(tripReminderTask);
+  }
 
   @override
   Future<void> schedule({
@@ -111,15 +138,20 @@ class AndroidTripReminderScheduler implements TripReminderScheduler {
     if (!_isAndroid) throw UnsupportedError('Android reminders only');
     final now = _clock().toUtc();
     if (!departureAtUtc.isAfter(now)) return;
-    if (!_initialized) {
-      await _workmanager.initialize(tripReminderDispatcher);
-      _initialized = true;
+    try {
+      await (_initialization ??= _workmanager.initialize(
+        tripReminderDispatcher,
+      ));
+    } catch (_) {
+      _initialization = null;
+      rethrow;
     }
     final delay = reminderAtUtc.difference(_clock().toUtc());
     await _workmanager.registerOneOffTask(
       tripReminderWorkName(tripId),
       tripReminderTask,
       existingWorkPolicy: ExistingWorkPolicy.replace,
+      tag: tripReminderTask,
       initialDelay: delay.isNegative ? Duration.zero : delay,
       inputData: {
         'tripId': tripId,
@@ -143,6 +175,7 @@ void tripReminderDispatcher() {
         TripsRepository(database),
         AndroidReminderNotifications(),
         DateTime.now,
+        StoredReminderPreferences(),
       ).run(id, expected);
       return true;
     } catch (_) {

@@ -115,10 +115,16 @@ class TripDetailsScreen extends ConsumerWidget {
                               .read(cancelTripProvider(id).notifier)
                               .cancel();
                           if (success && context.mounted) {
+                            final warning = ref
+                                .read(cancelTripProvider(id))
+                                .asData
+                                ?.value;
                             final messenger = ScaffoldMessenger.of(context);
                             context.go('/trips');
                             messenger.showSnackBar(
-                              const SnackBar(content: Text('Выезд отменён')),
+                              SnackBar(
+                                content: Text(warning ?? 'Выезд отменён'),
+                              ),
                             );
                           }
                         },

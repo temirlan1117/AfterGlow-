@@ -1,3 +1,5 @@
+import 'support/reminder_fakes.dart';
+
 import 'package:afterglow/app.dart';
 import 'package:afterglow/core/notifications/trip_reminders.dart';
 import 'package:afterglow/core/router/app_router.dart';
@@ -44,13 +46,18 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          reminderPreferencesProvider.overrideWithValue(
+            FakeReminderPreferences(),
+          ),
+          tripReminderSchedulerProvider.overrideWithValue(FakeScheduler()),
           appDatabaseProvider.overrideWithValue(db),
           settingsRepositoryProvider.overrideWithValue(
             SettingsRepository(prefs),
           ),
           clockProvider.overrideWithValue(() => tripTestNow),
-          if (notifications != null)
-            reminderNotificationsProvider.overrideWithValue(notifications),
+          reminderNotificationsProvider.overrideWithValue(
+            notifications ?? FakeNotifications(),
+          ),
         ],
         child: const AfterGlowApp(),
       ),
@@ -64,6 +71,7 @@ void main() {
       final notifications = MockReminderNotifications();
       when(() => notifications.requestPermission())
           .thenAnswer((_) async => false);
+      when(() => notifications.cancel(any())).thenAnswer((_) async {});
       await start(tester, notifications: notifications);
       await tester.tap(find.text('10 декабря · закат 17:40'));
       await tester.pumpAndSettle();

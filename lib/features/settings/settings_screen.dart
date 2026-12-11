@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'theme_controller.dart';
+import 'reminder_settings_controller.dart';
 
 String themeModeLabel(ThemeMode mode) => switch (mode) {
   ThemeMode.system => 'Как в системе',
@@ -29,10 +30,63 @@ class SettingsScreen extends ConsumerWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.go('/settings/appearance'),
           ),
+          const ReminderSettingsTile(),
         ],
       ),
     );
   }
+}
+
+class ReminderSettingsTile extends ConsumerWidget {
+  const ReminderSettingsTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ref
+      .watch(reminderSettingsProvider)
+      .when(
+        loading: () => const LinearProgressIndicator(),
+        error: (error, stack) => ListTile(
+          title: const Text('Не удалось прочитать настройки напоминаний'),
+          trailing: TextButton(
+            onPressed: () => ref.invalidate(reminderSettingsProvider),
+            child: const Text('Повторить'),
+          ),
+        ),
+        data: (settings) => Column(
+          children: [
+            SwitchListTile(
+              key: const Key('global-reminders'),
+              title: const Text('Напоминания о выездах'),
+              subtitle: Text(
+                settings.enabled
+                    ? 'Включены для выездов с выбранным напоминанием.'
+                    : 'Приостановлены. Время напоминаний сохранено в выездах.',
+              ),
+              value: settings.enabled,
+              onChanged: settings.isSaving
+                  ? null
+                  : ref.read(reminderSettingsProvider.notifier).setEnabled,
+            ),
+            if (settings.isSaving) const LinearProgressIndicator(),
+            if (settings.message != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(settings.message!),
+                ),
+              ),
+            TextButton(
+              onPressed: settings.isSaving
+                  ? null
+                  : () => ref
+                        .read(reminderSettingsProvider.notifier)
+                        .setEnabled(settings.enabled),
+              child: const Text('Повторить синхронизацию'),
+            ),
+          ],
+        ),
+      );
 }
 
 class AppearanceScreen extends ConsumerWidget {
