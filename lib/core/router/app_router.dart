@@ -12,10 +12,12 @@ import '../../features/trips/trip_details_screen.dart';
 final appRouterProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
     initialLocation: '/forecast',
+    restorationScopeId: 'router',
     routes: [
       GoRoute(
         path: '/trips/new',
         builder: (context, state) => TripFormScreen(
+          key: ValueKey(state.uri.toString()),
           cityCode: state.uri.queryParameters['city'] ?? '',
           date: state.uri.queryParameters['date'] ?? '',
         ),
@@ -23,13 +25,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/trips/:id/edit',
         builder: (context, state) => TripFormScreen(
+          key: ValueKey(state.uri.toString()),
           tripId: int.tryParse(state.pathParameters['id']!) ?? -1,
         ),
       ),
       StatefulShellRoute.indexedStack(
-        builder: (context, state, shell) => _TabScaffold(shell: shell),
+        restorationScopeId: 'tabs',
+        pageBuilder: (context, state, shell) => MaterialPage<void>(
+          key: state.pageKey,
+          restorationId: 'tabs_page',
+          child: _TabScaffold(shell: shell),
+        ),
         branches: [
           StatefulShellBranch(
+            restorationScopeId: 'forecast_tab',
             routes: [
               GoRoute(
                 path: '/forecast',
@@ -47,6 +56,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ],
           ),
           StatefulShellBranch(
+            restorationScopeId: 'trips_tab',
             routes: [
               GoRoute(
                 path: '/trips',
@@ -63,6 +73,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ],
           ),
           StatefulShellBranch(
+            restorationScopeId: 'settings_tab',
             routes: [
               GoRoute(
                 path: '/settings',

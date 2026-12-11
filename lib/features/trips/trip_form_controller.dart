@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -152,6 +154,65 @@ class TripFormController extends AsyncNotifier<TripFormData> {
 
   void setPlace(String value) => _edit(place: value);
   void setNote(String value) => _edit(note: value);
+
+  /// Only editable values are restored. Saving flags and database IDs are not.
+  String? get restorationData {
+    final data = state.asData?.value;
+    if (data == null || data.savedId != null) return null;
+    return jsonEncode({
+      'version': 1,
+      'place': data.place,
+      'note': data.note,
+      'departure': data.departureAtUtc.toIso8601String(),
+      'reminder': data.reminderAtUtc?.toIso8601String(),
+    });
+  }
+
+  void restoreFields(String encoded) {
+    final data = state.asData?.value;
+    if (data == null || data.isSaving || data.savedId != null) return;
+    try {
+      final fields = jsonDecode(encoded);
+      if (fields is! Map<String, dynamic> ||
+          fields['version'] != 1 ||
+          fields['place'] is! String ||
+          fields['note'] is! String ||
+          fields['departure'] is! String ||
+          (fields['reminder'] != null && fields['reminder'] is! String)) {
+        return;
+      }
+      final departure = DateTime.tryParse(fields['departure'] as String);
+      final reminder = fields['reminder'] == null
+          ? null
+          : DateTime.tryParse(fields['reminder'] as String);
+      if (departure == null ||
+          !departure.isUtc ||
+          (fields['reminder'] != null &&
+              (reminder == null ||
+                  !reminder.isUtc ||
+                  !reminder.isBefore(departure)))) {
+        return;
+      }
+      final restored = data.copyWith(
+        place: fields['place'] as String,
+        note: fields['note'] as String,
+        departureAtUtc: departure,
+        reminderAtUtc: reminder,
+        clearReminder: reminder == null,
+      );
+      state = AsyncData(
+        restored.copyWith(
+          errors: validateTrip(
+            restored.draft,
+            ref.read(clockProvider)(),
+            originalDeparture: restored.originalDepartureAtUtc,
+          ),
+        ),
+      );
+    } on FormatException {
+      // An obsolete or malformed restoration bucket must not break the form.
+    }
+  }
 
   void setReminderMinutes(int? minutes) {
     final data = state.asData?.value;

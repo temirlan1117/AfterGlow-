@@ -39,6 +39,10 @@ final forecastControllerProvider =
 class ForecastController extends Notifier<ForecastState> {
   ForecastController(this.city);
   final City city;
+  static const staleAfter = Duration(minutes: 30);
+  static const resumeRetryDelay = Duration(minutes: 1);
+  DateTime? _lastAttempt;
+  bool _resumePending = false;
 
   @override
   ForecastState build() {
@@ -69,9 +73,13 @@ class ForecastController extends Notifier<ForecastState> {
                 isRefreshing: state.isRefreshing,
                 error: state.error,
               );
-              // Cached startup works without a key or network. Only an uncached city
-              // loads automatically; subsequent refreshes are explicitly requested.
+              // Cached startup works offline. A real return from the background
+              // checks staleness after the initial database read completes.
               if (initial && snapshot == null) unawaited(refresh());
+              if (_resumePending) {
+                _resumePending = false;
+                unawaited(onResume());
+              }
             },
             onError: (Object error, StackTrace stack) {
               if (!ref.mounted) return;
@@ -88,8 +96,43 @@ class ForecastController extends Notifier<ForecastState> {
     return const ForecastState(isReading: true);
   }
 
+  Future<void> onResume() async {
+    if (!ref.mounted) return;
+    if (state.isReading) {
+      _resumePending = true;
+      return;
+    }
+    final now = ref.read(clockProvider)().toUtc();
+    final snapshot = state.snapshot;
+    if (snapshot != null) {
+      state = ForecastState(
+        snapshot: ForecastSnapshot(
+          evenings: snapshot.evenings
+              .where((evening) => evening.sunsetAtUtc.isAfter(now))
+              .toList(),
+          fetchedAtUtc: snapshot.fetchedAtUtc,
+        ),
+        isRefreshing: state.isRefreshing,
+        error: state.error,
+      );
+    }
+    if (state.isLoading) return;
+    final age = snapshot == null ? null : now.difference(snapshot.fetchedAtUtc);
+    if (age != null && !age.isNegative && age < staleAfter) return;
+    final sinceAttempt = _lastAttempt == null
+        ? null
+        : now.difference(_lastAttempt!);
+    if (sinceAttempt != null &&
+        !sinceAttempt.isNegative &&
+        sinceAttempt < resumeRetryDelay) {
+      return;
+    }
+    await refresh();
+  }
+
   Future<void> refresh() async {
     if (!ref.mounted || state.isLoading) return;
+    _lastAttempt = ref.read(clockProvider)().toUtc();
     state = ForecastState(snapshot: state.snapshot, isRefreshing: true);
     try {
       await ref.read(offlineForecastRepositoryProvider).refresh(city);

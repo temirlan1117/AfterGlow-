@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,7 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../forecast/forecast_widgets.dart';
 import 'trip_form_controller.dart';
 
-class TripFormScreen extends ConsumerWidget {
+class TripFormScreen extends ConsumerStatefulWidget {
   const TripFormScreen({
     super.key,
     this.cityCode = '',
@@ -17,11 +19,63 @@ class TripFormScreen extends ConsumerWidget {
   final String date;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TripFormScreen> createState() => _TripFormScreenState();
+}
+
+class _TripFormScreenState extends ConsumerState<TripFormScreen>
+    with RestorationMixin {
+  final _draft = RestorableStringN(null);
+  bool _ready = false;
+  bool _restoreScheduled = false;
+  int get _identity => Object.hash(widget.tripId, widget.cityCode, widget.date);
+  int? get tripId => widget.tripId;
+  String get cityCode => widget.cityCode;
+  String get date => widget.date;
+
+  @override
+  String get restorationId =>
+      tripId == null ? 'new_${cityCode}_$date' : 'edit_$tripId';
+
+  @override
+  void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
+    registerForRestoration(_draft, 'draft');
+    _ready = false;
+    _restoreScheduled = false;
+  }
+
+  @override
+  void dispose() {
+    _draft.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final provider = tripId == null
         ? tripFormProvider((cityCode: cityCode, date: date))
         : editTripFormProvider(tripId!);
-    final state = ref.watch(provider);
+    var state = ref.watch(provider);
+    ref.listen(provider, (previous, next) {
+      if (_ready && next.hasValue) {
+        _draft.value = ref.read(provider.notifier).restorationData;
+      }
+    });
+    if (!_ready && state.hasValue) {
+      if (!_restoreScheduled) {
+        _restoreScheduled = true;
+        final identity = _identity;
+        scheduleMicrotask(() {
+          if (!mounted || identity != _identity) return;
+          final controller = ref.read(provider.notifier);
+          final encoded = _draft.value;
+          if (encoded != null) controller.restoreFields(encoded);
+          _draft.value = controller.restorationData;
+          setState(() => _ready = true);
+        });
+      }
+      // Restore the controller before constructing fields with initialValue.
+      state = const AsyncLoading();
+    }
     final saving = state.asData?.value.isSaving ?? false;
     return PopScope(
       canPop: !saving,
@@ -62,6 +116,7 @@ class TripFormScreen extends ConsumerWidget {
             final local = data.localDeparture;
             final sunset = data.localSunset;
             return ListView(
+              restorationId: 'form_scroll',
               padding: const EdgeInsets.all(24),
               children: [
                 Text(
