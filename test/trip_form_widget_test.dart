@@ -13,6 +13,7 @@ import 'package:afterglow/di/database_providers.dart';
 import 'package:afterglow/di/forecast_providers.dart';
 import 'package:afterglow/di/reminder_providers.dart';
 import 'package:afterglow/di/settings_providers.dart';
+import 'package:afterglow/features/settings/reminder_settings_controller.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -51,6 +52,7 @@ void main() {
           ),
           tripReminderSchedulerProvider.overrideWithValue(FakeScheduler()),
           appDatabaseProvider.overrideWithValue(db),
+          isOfflineProvider.overrideWith((ref) => Stream.value(false)),
           settingsRepositoryProvider.overrideWithValue(
             SettingsRepository(prefs),
           ),
@@ -76,11 +78,11 @@ void main() {
       await tester.tap(find.text('10 декабря · закат 17:40'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Создать выезд'),
+        find.text('Запланировать выезд'),
         200,
         scrollable: find.byType(Scrollable).last,
       );
-      await tester.tap(find.text('Создать выезд'));
+      await tester.tap(find.text('Запланировать выезд'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('trip-place')), 'Парк');
       await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -119,11 +121,11 @@ void main() {
       await tester.tap(find.text('10 декабря · закат 17:40'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Создать выезд'),
+        find.text('Запланировать выезд'),
         200,
         scrollable: find.byType(Scrollable).last,
       );
-      await tester.tap(find.text('Создать выезд'));
+      await tester.tap(find.text('Запланировать выезд'));
       await tester.pumpAndSettle();
       expect(find.text('Новый выезд'), findsOneWidget);
       expect(find.text('17:10'), findsOneWidget);
@@ -200,8 +202,16 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Старое место'));
       await tester.pumpAndSettle();
+      expect(find.text('Мой выезд'), findsOneWidget);
+      expect(find.text('Бишкек · 10 декабря, четверг'), findsOneWidget);
+      expect(find.text('17:00'), findsOneWidget);
+      expect(find.text('17:40'), findsOneWidget);
+      expect(find.text('От выезда до заката — 40 мин'), findsOneWidget);
+      expect(find.text('Выключено'), findsOneWidget);
       expect(find.text('Штатив'), findsOneWidget);
-      await tester.tap(find.text('Редактировать'));
+      await tester.ensureVisible(find.text('Изменить выезд'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Изменить выезд'));
       await tester.pumpAndSettle();
       expect(find.text('Редактирование выезда'), findsOneWidget);
       await tester.enterText(
@@ -221,12 +231,17 @@ void main() {
       await tester.tap(find.byKey(const Key('trip-save')));
       await tester.pumpAndSettle();
       expect(find.text('Камера и штатив'), findsOneWidget);
+      // The save confirmation temporarily covers the bottom of a short screen.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Детали выезда'), findsNothing);
+      expect(find.text('Мой выезд'), findsNothing);
       expect(find.text('Новое место'), findsOneWidget);
       expect(find.text('Старое место'), findsNothing);
       await tester.tap(find.text('Новое место'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Отменить выезд'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Отменить выезд'));
       await tester.pumpAndSettle();
@@ -247,6 +262,43 @@ void main() {
         await tester.runAsync(() => TripsRepository(db).watchAll().first),
         isEmpty,
       );
+    },
+  );
+
+  testAppWidgets(
+    'Trip crossing midnight shows both local dates and reminder lead time',
+    (tester) async {
+      final departure = DateTime.utc(2026, 12, 9, 17, 33);
+      final id = await tester.runAsync(
+        () => TripsRepository(db).create(
+          TripDraft(
+            city: City.bishkek,
+            zoneId: 'Asia/Bishkek',
+            placeName: 'Перевал',
+            note: '  ',
+            departureAtUtc: departure,
+            plannedSunsetAtUtc: tripTestEvening.sunsetAtUtc,
+            reminderAtUtc: departure.subtract(const Duration(minutes: 5)),
+          ),
+        ),
+      );
+      await start(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AfterGlowApp)),
+      );
+      container.read(appRouterProvider).go('/trips/$id');
+      await tester.pumpAndSettle();
+      expect(find.text('Бишкек · 9 декабря, среда'), findsOneWidget);
+      expect(find.text('23:33'), findsOneWidget);
+      expect(find.text('10 декабря, 17:40'), findsOneWidget);
+      expect(find.text('За 5 минут'), findsOneWidget);
+      expect(find.text('От выезда до заката — 18 ч 7 мин'), findsOneWidget);
+      expect(find.text('Заметка'), findsNothing);
+      expect(find.textContaining('Asia/Bishkek'), findsNothing);
+      await container.read(reminderSettingsProvider.notifier).setEnabled(false);
+      await tester.pumpAndSettle();
+      expect(find.text('Приостановлено'), findsOneWidget);
+      expect(find.text('За 5 минут'), findsNothing);
     },
   );
 

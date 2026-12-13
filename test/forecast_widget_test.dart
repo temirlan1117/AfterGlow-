@@ -53,14 +53,16 @@ ForecastSnapshot snapshot(City city, {int cloud = 25}) => ForecastSnapshot(
 
 Future<void> startApp(
   WidgetTester tester,
-  FakeForecastRepository repository,
-) async {
+  FakeForecastRepository repository, {
+  Stream<bool>? offline,
+}) async {
   SharedPreferences.setMockInitialValues({});
   final preferences = await SharedPreferences.getInstance();
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         ...reminderTestOverrides,
+        isOfflineProvider.overrideWith((ref) => offline ?? Stream.value(false)),
         settingsRepositoryProvider.overrideWithValue(
           SettingsRepository(preferences),
         ),
@@ -88,21 +90,28 @@ void main() {
     );
     final repository = FakeForecastRepository()
       ..response = (_) async => throw const ForecastFailure('Нет подключения');
-    await startApp(tester, repository);
+    final network = StreamController<bool>();
+    addTearDown(network.close);
+    await startApp(tester, repository, offline: network.stream);
+    network.add(true);
     await tester.pumpAndSettle();
     expect(repository.calls, 0);
     expect(find.text('4 декабря · закат 17:40'), findsOneWidget);
     await tester.tap(find.text('4 декабря · закат 17:40'));
     await tester.pumpAndSettle();
     expect(find.text('Закат в 17:40'), findsOneWidget);
-    expect(find.text('Облачность: 25 %'), findsOneWidget);
+    expect(find.text('Облачность — 25%'), findsOneWidget);
+    expect(find.text('Нет сети. Показан сохранённый прогноз.'), findsOneWidget);
+    network.add(false);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Показан сохранённый прогноз'), findsNothing);
 
     // A database write, without refreshing the controller, updates the screen.
     await tester.runAsync(
       () => local.replaceCity(City.bishkek, snapshot(City.bishkek, cloud: 61)),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Облачность: 61 %'), findsOneWidget);
+    expect(find.text('Облачность — 61%'), findsOneWidget);
     expect(repository.calls, 0);
   });
 
@@ -123,7 +132,11 @@ void main() {
       await tester.tap(find.text('4 декабря · закат 17:40'));
       await tester.pumpAndSettle();
       expect(find.text('Закат в 17:40'), findsOneWidget);
-      expect(find.textContaining('Показатели за 18:00'), findsOneWidget);
+      expect(find.text('4 декабря, пятница'), findsOneWidget);
+      expect(find.text('Вероятность дождя — 10%'), findsOneWidget);
+      expect(find.text('Обновлено в 16:00'), findsOneWidget);
+      expect(find.textContaining('Показатели за'), findsNothing);
+      expect(find.textContaining('Asia/Bishkek'), findsNothing);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('4 декабря · закат 17:40'), findsOneWidget);
@@ -141,8 +154,8 @@ void main() {
     await tester.tap(find.byTooltip('Обновить прогноз'));
     await tester.pumpAndSettle();
     expect(find.text('4 декабря · закат 17:40'), findsOneWidget);
-    expect(find.text('Показан ранее загруженный прогноз.'), findsOneWidget);
-    expect(find.textContaining('Получено:'), findsOneWidget);
+    expect(find.text('Нет подключения'), findsOneWidget);
+    expect(find.textContaining('Обновлено в 16:00'), findsOneWidget);
   });
 
   testAppWidgets('Empty response shows guidance without weather cards', (
@@ -177,12 +190,8 @@ void main() {
       await tester.tap(find.text('4 декабря · закат 17:40'));
       await tester.pumpAndSettle();
       expect(find.text('Ош'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.textContaining('для города Ош'),
-        200,
-        scrollable: find.byType(Scrollable).last,
-      );
-      expect(find.textContaining('для города Ош'), findsOneWidget);
+      expect(find.text('Бишкек'), findsNothing);
+      expect(find.text('Закат в 17:40'), findsOneWidget);
     },
   );
 }

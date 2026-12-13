@@ -59,6 +59,7 @@ void main() {
         overrides: [
           ...reminderTestOverrides,
           appDatabaseProvider.overrideWithValue(db),
+          isOfflineProvider.overrideWith((ref) => Stream.value(false)),
           settingsRepositoryProvider.overrideWithValue(
             SettingsRepository(prefs),
           ),

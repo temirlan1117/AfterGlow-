@@ -1,40 +1,42 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import '../../data/models/forecast_evening.dart';
 import '../../core/widgets/accessible_motion.dart';
+import '../../di/forecast_providers.dart';
 import 'forecast_controller.dart';
 
 String clockLabel(DateTime time) =>
     '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
-String dateLabel(String date) {
-  final value = DateTime.parse(date);
-  const months = [
-    'января',
-    'февраля',
-    'марта',
-    'апреля',
-    'мая',
-    'июня',
-    'июля',
-    'августа',
-    'сентября',
-    'октября',
-    'ноября',
-    'декабря',
-  ];
-  return '${value.day} ${months[value.month - 1]}';
+
+String dateLabel(String date, {bool withWeekday = false}) => DateFormat(
+  withWeekday ? 'd MMMM, EEEE' : 'd MMMM',
+  'ru',
+).format(DateTime.parse(date));
+
+String _updatedLabel(ForecastSnapshot snapshot, DateTime now) {
+  final zone = tz.getLocation(snapshot.evenings.first.zoneId);
+  final updated = tz.TZDateTime.from(snapshot.fetchedAtUtc, zone);
+  final today = tz.TZDateTime.from(now, zone);
+  final date = DateUtils.isSameDay(updated, today)
+      ? ''
+      : ' ${DateFormat('d MMMM', 'ru').format(updated)}';
+  return 'Обновлено$date в ${clockLabel(updated)}';
 }
 
 class WeatherIcon extends StatelessWidget {
-  const WeatherIcon({super.key, required this.evening});
+  const WeatherIcon({super.key, required this.evening, this.size = 48});
   final ForecastEvening evening;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     final fallback = Icon(
       Icons.cloud_outlined,
-      size: 40,
+      size: size * 5 / 6,
       color: Theme.of(context).colorScheme.primary,
     );
     return Semantics(
@@ -42,16 +44,17 @@ class WeatherIcon extends StatelessWidget {
       image: true,
       child: ExcludeSemantics(
         child: SizedBox(
-          width: 48,
-          height: 48,
+          width: size,
+          height: size,
           child: evening.iconUrl.isEmpty
               ? fallback
               : CachedNetworkImage(
                   imageUrl: evening.iconUrl,
                   fadeInDuration: motionDuration(context),
                   fadeOutDuration: motionDuration(context),
-                  width: 48,
-                  height: 48,
+                  width: size,
+                  height: size,
+                  fit: BoxFit.contain,
                   placeholder: (context, url) => fallback,
                   errorWidget: (context, url, error) => fallback,
                 ),
@@ -61,14 +64,23 @@ class WeatherIcon extends StatelessWidget {
   }
 }
 
-class ForecastStatus extends StatelessWidget {
-  const ForecastStatus({super.key, required this.state, required this.onRetry});
+class ForecastStatus extends ConsumerWidget {
+  const ForecastStatus({
+    super.key,
+    required this.state,
+    required this.onRetry,
+    this.showSource = false,
+  });
   final ForecastState state;
   final VoidCallback onRetry;
+  final bool showSource;
 
   @override
-  Widget build(BuildContext context) {
-    final fetchedAt = state.snapshot?.fetchedAtUtc;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final snapshot = state.snapshot;
+    final hasForecast = snapshot != null && snapshot.evenings.isNotEmpty;
+    final offline = hasForecast && ref.watch(isOfflineProvider).value == true;
+    final theme = Theme.of(context);
     return AnimatedSize(
       duration: motionDuration(context),
       alignment: Alignment.topLeft,
@@ -77,17 +89,21 @@ class ForecastStatus extends StatelessWidget {
         children: [
           if (state.isLoading)
             const LinearProgressIndicator(semanticsLabel: 'Загрузка прогноза'),
-          if (fetchedAt != null)
+          if (hasForecast)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
-                'Получено: ${dateLabel(fetchedAt.toIso8601String().substring(0, 10))}, ${clockLabel(fetchedAt)} UTC · WeatherAPI.com',
-                style: Theme.of(context).textTheme.bodySmall,
+                _updatedLabel(snapshot, ref.watch(clockProvider)()) +
+                    (showSource ? ' · WeatherAPI.com' : ''),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
-          if (fetchedAt != null && !state.isLoading)
-            const Text(
-              'Прогноз сохранён на устройстве. Обновите его перед выездом.',
+          if (offline)
+            Semantics(
+              liveRegion: true,
+              child: const Text('Нет сети. Показан сохранённый прогноз.'),
             ),
           if (state.error != null)
             Card(
@@ -97,8 +113,6 @@ class ForecastStatus extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Semantics(liveRegion: true, child: Text(state.error!)),
-                    if (fetchedAt != null)
-                      const Text('Показан ранее загруженный прогноз.'),
                     const SizedBox(height: 8),
                     OutlinedButton.icon(
                       onPressed: state.isLoading ? null : onRetry,

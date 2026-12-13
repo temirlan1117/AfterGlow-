@@ -39,60 +39,70 @@ class EveningScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: Text(city.label)),
       body: ListView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         children: [
+          if (evening != null) ...[
+            Semantics(
+              header: true,
+              child: Text(
+                dateLabel(evening.localDate, withWeekday: true),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleLarge,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Center(
+              child: ExcludeSemantics(
+                child: WeatherIcon(evening: evening, size: 96),
+              ),
+            ),
+            Text(
+              'Закат в ${clockLabel(evening.localSunset)}',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.headlineLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              evening.condition,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyLarge,
+            ),
+            const SizedBox(height: 20),
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    _WeatherMetric(
+                      icon: Icons.cloud_outlined,
+                      label: 'Облачность — ${evening.cloudPct}%',
+                    ),
+                    const SizedBox(height: 12),
+                    _WeatherMetric(
+                      icon: Icons.water_drop_outlined,
+                      label: 'Вероятность дождя — ${evening.rainPct}%',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
           ForecastStatus(
             state: state,
             onRetry: () =>
                 ref.read(forecastControllerProvider(city).notifier).refresh(),
           ),
           if (evening != null) ...[
-            Semantics(
-              header: true,
-              child: Text(
-                dateLabel(evening.localDate),
-                style: theme.textTheme.headlineMedium,
-              ),
-            ),
-            const SizedBox(height: 24),
-            ExcludeSemantics(child: WeatherIcon(evening: evening)),
-            const SizedBox(height: 16),
-            Text(
-              'Закат в ${clockLabel(evening.localSunset)}',
-              style: theme.textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 8),
-            Text(evening.condition),
-            const SizedBox(height: 24),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Облачность: ${evening.cloudPct} %',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Вероятность дождя: ${evening.rainPct} %',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Показатели за ${clockLabel(evening.localForecastHour)} — ближайший прогнозный час к закату.',
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text('Время указано для города ${city.label} (${evening.zoneId}).'),
-            const SizedBox(height: 24),
+            const SizedBox(height: 12),
             FilledButton.icon(
               icon: const Icon(Icons.add),
-              label: const Text('Создать выезд'),
+              label: const Text(
+                'Запланировать выезд',
+                textAlign: TextAlign.center,
+              ),
               onPressed: () => context.push(
                 Uri(
                   path: '/trips/new',
@@ -116,6 +126,25 @@ class EveningScreen extends ConsumerWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+class _WeatherMetric extends StatelessWidget {
+  const _WeatherMetric({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Icon(icon, color: theme.colorScheme.primary, size: 22),
+        const SizedBox(width: 12),
+        Expanded(child: Text(label, style: theme.textTheme.titleMedium)),
+      ],
     );
   }
 }

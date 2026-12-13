@@ -98,7 +98,10 @@ void main() {
     expect(appBrightness(tester), Brightness.light);
   });
 
-  testAppWidgets('System theme follows device brightness', (tester) async {
+  testAppWidgets('Legacy system choice defaults to a fixed light theme', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({'theme_mode': 'system'});
     final platform = tester.binding.platformDispatcher;
     addTearDown(platform.clearPlatformBrightnessTestValue);
     platform.platformBrightnessTestValue = Brightness.light;
@@ -106,6 +109,12 @@ void main() {
     expect(appBrightness(tester), Brightness.light);
     platform.platformBrightnessTestValue = Brightness.dark;
     await tester.pumpAndSettle();
-    expect(appBrightness(tester), Brightness.dark);
+    expect(appBrightness(tester), Brightness.light);
+    await selectTab(tester, 'Настройки');
+    await tester.tap(find.text('Оформление'));
+    await tester.pumpAndSettle();
+    expect(find.text('Как в системе'), findsNothing);
+    expect(find.text('Светлая'), findsOneWidget);
+    expect(find.text('Тёмная'), findsOneWidget);
   });
 }

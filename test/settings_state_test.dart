@@ -19,7 +19,7 @@ class MockSettings extends Mock implements SettingsRepository {}
 class MockReminderSettings extends Mock implements ReminderPreferences {}
 
 void main() {
-  setUpAll(() => registerFallbackValue(ThemeMode.system));
+  setUpAll(() => registerFallbackValue(ThemeMode.light));
   late MockSettings settings;
   late ProviderContainer container;
   setUp(() {
@@ -48,8 +48,8 @@ void main() {
       final first = controller.setThemeMode(ThemeMode.dark);
       expect(container.read(themeControllerProvider).mode, ThemeMode.dark);
       expect(container.read(themeControllerProvider).isSaving, isTrue);
-      await controller.setThemeMode(ThemeMode.system);
-      verifyNever(() => settings.saveThemeMode(ThemeMode.system));
+      await controller.setThemeMode(ThemeMode.light);
+      verifyNever(() => settings.saveThemeMode(ThemeMode.light));
       pending.complete();
       await first;
       expect(container.read(themeControllerProvider).mode, ThemeMode.dark);

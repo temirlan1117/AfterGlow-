@@ -8,11 +8,9 @@ class SettingsRepository {
   static const _themeKey = 'theme_mode';
 
   ThemeMode readThemeMode() {
-    return switch (_preferences.getString(_themeKey)) {
-      'light' => ThemeMode.light,
-      'dark' => ThemeMode.dark,
-      _ => ThemeMode.system,
-    };
+    return _preferences.getString(_themeKey) == 'dark'
+        ? ThemeMode.dark
+        : ThemeMode.light;
   }
 
   Future<void> saveThemeMode(ThemeMode mode) async {

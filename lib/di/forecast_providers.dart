@@ -1,3 +1,4 @@
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,6 +9,14 @@ import '../data/repositories/offline_forecast_repository.dart';
 import 'database_providers.dart';
 
 final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+// Android reports the current connection on subscription and on each change.
+// This is a display hint only. Refresh still relies on the actual API result.
+final isOfflineProvider = StreamProvider.autoDispose<bool>(
+  (ref) => Connectivity().onConnectivityChanged
+      .map((connections) => connections.contains(ConnectivityResult.none))
+      .distinct(),
+);
 
 final weatherApiProvider = Provider<WeatherApi>((ref) {
   final dio = Dio(

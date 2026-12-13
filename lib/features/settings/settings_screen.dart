@@ -5,11 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'theme_controller.dart';
 import 'reminder_settings_controller.dart';
 
-String themeModeLabel(ThemeMode mode) => switch (mode) {
-  ThemeMode.system => 'Как в системе',
-  ThemeMode.light => 'Светлая',
-  ThemeMode.dark => 'Тёмная',
-};
+String themeModeLabel(ThemeMode mode) =>
+    mode == ThemeMode.dark ? 'Тёмная' : 'Светлая';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -109,20 +106,16 @@ class AppearanceScreen extends ConsumerWidget {
             'Тема приложения',
             style: Theme.of(context).textTheme.titleLarge,
           ),
-          const SizedBox(height: 8),
-          const Text(
-            'Выберите оформление или используйте настройки устройства.',
-          ),
-          const SizedBox(height: 24),
-          for (final mode in ThemeMode.values)
+          const SizedBox(height: 16),
+          for (final mode in const [ThemeMode.light, ThemeMode.dark])
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(themeModeLabel(mode)),
-              leading: Icon(switch (mode) {
-                ThemeMode.system => Icons.brightness_auto_outlined,
-                ThemeMode.light => Icons.light_mode_outlined,
-                ThemeMode.dark => Icons.dark_mode_outlined,
-              }),
+              leading: Icon(
+                mode == ThemeMode.dark
+                    ? Icons.dark_mode_outlined
+                    : Icons.light_mode_outlined,
+              ),
               trailing: settings.mode == mode ? const Icon(Icons.check) : null,
               selected: settings.mode == mode,
               enabled: !settings.isSaving,

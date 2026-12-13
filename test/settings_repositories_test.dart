@@ -15,7 +15,7 @@ class MockAsyncPreferences extends Mock implements SharedPreferencesAsync {}
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('Missing or obsolete theme values fall back to system mode', () async {
+  test('Missing or obsolete theme values fall back to light mode', () async {
     for (final value in [null, 'obsolete', 'system']) {
       SharedPreferences.setMockInitialValues({
         'theme_mode': ?value,
@@ -23,7 +23,7 @@ void main() {
       final repository = SettingsRepository(
         await SharedPreferences.getInstance(),
       );
-      expect(repository.readThemeMode(), ThemeMode.system);
+      expect(repository.readThemeMode(), ThemeMode.light);
     }
   });
 
@@ -31,7 +31,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();
     final writer = SettingsRepository(preferences);
-    for (final mode in ThemeMode.values) {
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
       await writer.saveThemeMode(mode);
       final reader = SettingsRepository(preferences);
       expect(reader.readThemeMode(), mode);
