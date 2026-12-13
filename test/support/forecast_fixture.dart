@@ -1,4 +1,6 @@
-Map<String, dynamic> forecastFixture() => {
+Map<String, dynamic> forecastFixture({
+  String icon = '//cdn.weatherapi.com/weather/64x64/day/116.png',
+}) => {
   'location': {'tz_id': 'Asia/Bishkek'},
   'forecast': {
     'forecastday': [
@@ -19,10 +21,7 @@ Map<String, dynamic> forecastFixture() => {
                     1000,
                 'cloud': hour == 18 ? 25 : 90,
                 'chance_of_rain': hour == 18 ? '10' : '80',
-                'condition': {
-                  'text': 'Переменная облачность',
-                  'icon': '//cdn.weatherapi.com/weather/64x64/day/116.png',
-                },
+                'condition': {'text': 'Переменная облачность', 'icon': icon},
               },
           ],
         },

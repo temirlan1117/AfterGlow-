@@ -55,8 +55,9 @@ Future<void> startApp(
   WidgetTester tester,
   FakeForecastRepository repository, {
   Stream<bool>? offline,
+  bool resetPreferences = true,
 }) async {
-  SharedPreferences.setMockInitialValues({});
+  if (resetPreferences) SharedPreferences.setMockInitialValues({});
   final preferences = await SharedPreferences.getInstance();
   await tester.pumpWidget(
     ProviderScope(
@@ -80,6 +81,27 @@ void main() {
   setUpAll(tz.initializeTimeZones);
   setUp(() => testDatabase = AppDatabase.withExecutor(NativeDatabase.memory()));
   tearDown(() => testDatabase.close());
+
+  testAppWidgets('Restart opens the last selected city from cache', (
+    tester,
+  ) async {
+    final repository = FakeForecastRepository();
+    await startApp(tester, repository);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<City>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Каракол').last);
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+
+    final offline = FakeForecastRepository()
+      ..response = (_) async => throw const ForecastFailure('Нет сети');
+    await startApp(tester, offline, resetPreferences: false);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('karakol-2026-12-04')), findsOneWidget);
+    expect(offline.calls, 0);
+  });
 
   testAppWidgets('Cached list and detail open without calling unavailable API', (
     tester,
@@ -135,7 +157,13 @@ void main() {
       expect(find.text('4 декабря, пятница'), findsOneWidget);
       expect(find.text('Вероятность дождя — 10%'), findsOneWidget);
       expect(find.text('Обновлено в 16:00'), findsOneWidget);
-      expect(find.textContaining('Показатели за'), findsNothing);
+      expect(find.textContaining('Прогноз на 18:00'), findsNothing);
+      await tester.tap(find.byTooltip('Показать час прогноза'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Прогноз на 18:00'), findsOneWidget);
+      await tester.tap(find.byTooltip('Скрыть час прогноза'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Прогноз на 18:00'), findsNothing);
       expect(find.textContaining('Asia/Bishkek'), findsNothing);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();

@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/widgets/accessible_motion.dart';
+import '../../core/widgets/status_panel.dart';
 import '../../data/models/city.dart';
 import '../../data/models/forecast_evening.dart';
 import 'forecast_controller.dart';
 import 'forecast_widgets.dart';
-import '../../core/widgets/status_panel.dart';
 
 class EveningScreen extends ConsumerWidget {
   const EveningScreen({super.key, required this.cityCode, required this.date});
@@ -70,25 +71,7 @@ class EveningScreen extends ConsumerWidget {
               style: theme.textTheme.bodyLarge,
             ),
             const SizedBox(height: 20),
-            Card(
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    _WeatherMetric(
-                      icon: Icons.cloud_outlined,
-                      label: 'Облачность — ${evening.cloudPct}%',
-                    ),
-                    const SizedBox(height: 12),
-                    _WeatherMetric(
-                      icon: Icons.water_drop_outlined,
-                      label: 'Вероятность дождя — ${evening.rainPct}%',
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            _WeatherMetrics(key: ValueKey((city, date)), evening: evening),
           ],
           ForecastStatus(
             state: state,
@@ -125,6 +108,92 @@ class EveningScreen extends ConsumerWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _WeatherMetrics extends StatefulWidget {
+  const _WeatherMetrics({super.key, required this.evening});
+
+  final ForecastEvening evening;
+
+  @override
+  State<_WeatherMetrics> createState() => _WeatherMetricsState();
+}
+
+class _WeatherMetricsState extends State<_WeatherMetrics> {
+  bool _showHour = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final evening = widget.evening;
+    final duration = motionDuration(context);
+    final card = Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 8, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: _WeatherMetric(
+                    icon: Icons.cloud_outlined,
+                    label: 'Облачность — ${evening.cloudPct}%',
+                  ),
+                ),
+                Semantics(
+                  expanded: _showHour,
+                  child: IconButton(
+                    tooltip: _showHour
+                        ? 'Скрыть час прогноза'
+                        : 'Показать час прогноза',
+                    icon: Icon(_showHour ? Icons.info : Icons.info_outline),
+                    onPressed: () => setState(() => _showHour = !_showHour),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            _WeatherMetric(
+              icon: Icons.water_drop_outlined,
+              label: 'Вероятность дождя — ${evening.rainPct}%',
+            ),
+            AnimatedSize(
+              duration: duration,
+              curve: Curves.easeOut,
+              alignment: Alignment.topLeft,
+              child: _showHour
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 12, right: 8),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          'Прогноз на ${clockLabel(evening.localForecastHour)} — ближайший к закату час.',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (duration == Duration.zero) return card;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: duration,
+      curve: Curves.easeOut,
+      child: card,
+      builder: (context, value, child) => Opacity(
+        opacity: value,
+        child: Transform.translate(
+          offset: Offset(0, 10 * (1 - value)),
+          child: child,
+        ),
       ),
     );
   }

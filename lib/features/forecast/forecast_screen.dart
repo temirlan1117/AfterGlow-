@@ -61,10 +61,22 @@ class ForecastScreen extends ConsumerWidget {
                       for (final item in City.values)
                         DropdownMenuItem(value: item, child: Text(item.label)),
                     ],
-                    onChanged: (value) {
-                      if (value != null) {
-                        ref.read(selectedCityProvider.notifier).select(value);
-                      }
+                    onChanged: (value) async {
+                      if (value == null) return;
+                      final saved = await ref
+                          .read(selectedCityProvider.notifier)
+                          .select(value);
+                      if (saved ||
+                          !context.mounted ||
+                          ref.read(selectedCityProvider) != value)
+                        return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Не удалось запомнить город для следующего запуска.',
+                          ),
+                        ),
+                      );
                     },
                   ),
                   const SizedBox(height: 16),

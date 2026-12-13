@@ -6,6 +6,7 @@ import '../../data/models/city.dart';
 import '../../data/models/forecast_evening.dart';
 import '../../data/repositories/forecast_repository.dart';
 import '../../di/forecast_providers.dart';
+import '../../di/settings_providers.dart';
 
 final selectedCityProvider = NotifierProvider<SelectedCity, City>(
   SelectedCity.new,
@@ -13,8 +14,17 @@ final selectedCityProvider = NotifierProvider<SelectedCity, City>(
 
 class SelectedCity extends Notifier<City> {
   @override
-  City build() => City.bishkek;
-  void select(City city) => state = city;
+  City build() => ref.watch(settingsRepositoryProvider).readCity();
+
+  Future<bool> select(City city) async {
+    state = city;
+    try {
+      return await ref.read(settingsRepositoryProvider).saveCity(city);
+    } catch (_) {
+      // A storage failure must not prevent viewing another city's forecast.
+      return false;
+    }
+  }
 }
 
 class ForecastState {
