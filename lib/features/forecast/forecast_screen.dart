@@ -68,8 +68,9 @@ class ForecastScreen extends ConsumerWidget {
                           .select(value);
                       if (saved ||
                           !context.mounted ||
-                          ref.read(selectedCityProvider) != value)
+                          ref.read(selectedCityProvider) != value) {
                         return;
+                      }
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text(

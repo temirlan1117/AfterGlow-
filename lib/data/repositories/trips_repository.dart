@@ -29,7 +29,7 @@ class TripsRepository {
           .watchSingleOrNull()
           .map((row) => row == null ? null : _fromRow(row));
 
-  /// One-shot read also supports future WorkManager tasks.
+  /// Read the current trip before scheduling or showing a reminder.
   Future<PhotoTrip?> findById(int id) async {
     final row = await _byId(id).getSingleOrNull();
     return row == null ? null : _fromRow(row);

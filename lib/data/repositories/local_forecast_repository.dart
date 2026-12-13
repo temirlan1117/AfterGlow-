@@ -48,7 +48,6 @@ class LocalForecastRepository {
             table.localDate.equals(localDate),
       );
 
-  /// Local write primitive for the next stage's API-to-database refresh.
   /// Observers receive the committed batch, never a partially written forecast.
   /// Empty input preserves existing rows; expiration/refresh policy is separate.
   Future<void> upsert(City city, ForecastSnapshot snapshot) async {

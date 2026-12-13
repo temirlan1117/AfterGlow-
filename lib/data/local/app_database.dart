@@ -56,8 +56,7 @@ class PhotoTrips extends Table {
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(driftDatabase(name: 'afterglow'));
 
-  /// Allows isolated in-memory databases in tests and a separate connection
-  /// for a future background worker.
+  /// Allows isolated databases in tests.
   AppDatabase.withExecutor(super.executor);
 
   @override
